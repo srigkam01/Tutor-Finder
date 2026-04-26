@@ -67,7 +67,7 @@
   --radius-xl: calc(var(--radius) + 4px);
 }
 
-/* LIGHT MODE */
+/* LIGHT MODE — "Study Glow" */
 :root {
   --button-outline: rgba(0,0,0, .10);
   --badge-outline: rgba(0,0,0, .05);
@@ -76,58 +76,58 @@
   --opaque-button-border-intensity: -8; /* In terms of percentages */
 
   /* Backgrounds applied on top of other backgrounds when hovered/active */
-  --elevate-1: rgba(0,0,0, .03);
-  --elevate-2: rgba(0,0,0, .08);
+  --elevate-1: rgba(99, 47, 255, .04);
+  --elevate-2: rgba(99, 47, 255, .09);
 
-  --background: 40 33% 98%;
-  --foreground: 210 50% 15%;
-  --border: 40 20% 85%;
+  --background: 258 60% 99%;
+  --foreground: 258 40% 13%;
+  --border: 258 25% 90%;
   --card: 0 0% 100%;
-  --card-foreground: 210 50% 15%;
-  --card-border: 40 20% 90%;
-  --sidebar: 40 33% 96%;
-  --sidebar-foreground: 210 50% 20%;
-  --sidebar-border: 40 20% 85%;
-  --sidebar-primary: 210 60% 40%;
+  --card-foreground: 258 40% 13%;
+  --card-border: 258 30% 92%;
+  --sidebar: 258 50% 98%;
+  --sidebar-foreground: 258 35% 18%;
+  --sidebar-border: 258 25% 90%;
+  --sidebar-primary: 262 83% 65%;
   --sidebar-primary-foreground: 0 0% 100%;
-  --sidebar-accent: 30 80% 55%;
+  --sidebar-accent: 15 95% 67%;
   --sidebar-accent-foreground: 0 0% 100%;
-  --sidebar-ring: 210 60% 40%;
+  --sidebar-ring: 262 83% 65%;
   --popover: 0 0% 100%;
-  --popover-foreground: 210 50% 15%;
-  --popover-border: 40 20% 85%;
-  --primary: 210 60% 40%;
+  --popover-foreground: 258 40% 13%;
+  --popover-border: 258 25% 90%;
+  --primary: 262 83% 65%;
   --primary-foreground: 0 0% 100%;
-  --secondary: 30 80% 55%;
+  --secondary: 158 64% 48%;
   --secondary-foreground: 0 0% 100%;
-  --muted: 40 20% 92%;
-  --muted-foreground: 210 20% 45%;
-  --accent: 30 80% 55%;
+  --muted: 258 30% 95%;
+  --muted-foreground: 258 12% 42%;
+  --accent: 15 95% 67%;
   --accent-foreground: 0 0% 100%;
-  --destructive: 0 70% 50%;
+  --destructive: 350 80% 58%;
   --destructive-foreground: 0 0% 100%;
-  --input: 40 20% 85%;
-  --ring: 210 60% 40%;
+  --input: 258 25% 90%;
+  --ring: 262 83% 65%;
   
-  --chart-1: 210 60% 40%;
-  --chart-2: 30 80% 55%;
-  --chart-3: 160 50% 40%;
-  --chart-4: 280 40% 50%;
-  --chart-5: 340 50% 50%;
+  --chart-1: 262 83% 65%;
+  --chart-2: 158 64% 48%;
+  --chart-3: 15 95% 67%;
+  --chart-4: 45 95% 60%;
+  --chart-5: 200 90% 60%;
 
   --app-font-sans: 'Plus Jakarta Sans', sans-serif;
   --app-font-serif: Georgia, serif;
   --app-font-mono: Menlo, monospace;
-  --radius: 0.75rem; /* 12px */
-  --shadow-2xs: 0px 2px 0px 0px hsl(210 50% 15% / 0.05);
-  --shadow-xs: 0px 2px 0px 0px hsl(210 50% 15% / 0.05);
-  --shadow-sm: 0px 2px 0px 0px hsl(210 50% 15% / 0.02), 0px 1px 2px -1px hsl(210 50% 15% / 0.05);
-  --shadow: 0px 2px 0px 0px hsl(210 50% 15% / 0.02), 0px 1px 2px -1px hsl(210 50% 15% / 0.05);
-  --shadow-md: 0px 2px 0px 0px hsl(210 50% 15% / 0.02), 0px 2px 4px -1px hsl(210 50% 15% / 0.05);
-  --shadow-lg: 0px 2px 0px 0px hsl(210 50% 15% / 0.02), 0px 4px 6px -1px hsl(210 50% 15% / 0.05);
-  --shadow-xl: 0px 2px 0px 0px hsl(210 50% 15% / 0.02), 0px 8px 10px -1px hsl(210 50% 15% / 0.05);
-  --shadow-2xl: 0px 2px 0px 0px hsl(210 50% 15% / 0.05);
-  --tracking-normal: 0em;
+  --radius: 0.875rem; /* 14px — slightly softer */
+  --shadow-2xs: 0px 1px 2px 0px hsl(262 60% 30% / 0.04);
+  --shadow-xs: 0px 1px 3px 0px hsl(262 60% 30% / 0.06);
+  --shadow-sm: 0px 1px 3px 0px hsl(262 60% 30% / 0.05), 0px 1px 2px -1px hsl(262 60% 30% / 0.06);
+  --shadow: 0px 2px 6px -1px hsl(262 60% 30% / 0.06), 0px 1px 2px -1px hsl(262 60% 30% / 0.06);
+  --shadow-md: 0px 4px 10px -2px hsl(262 60% 30% / 0.08), 0px 2px 4px -2px hsl(262 60% 30% / 0.06);
+  --shadow-lg: 0px 10px 24px -6px hsl(262 60% 30% / 0.10), 0px 4px 8px -4px hsl(262 60% 30% / 0.06);
+  --shadow-xl: 0px 20px 40px -10px hsl(262 60% 30% / 0.14), 0px 8px 16px -8px hsl(262 60% 30% / 0.08);
+  --shadow-2xl: 0px 30px 60px -12px hsl(262 60% 30% / 0.22);
+  --tracking-normal: -0.005em;
   --spacing: 0.25rem;
 
   /* Automatically computed borders */
@@ -140,6 +140,7 @@
   --destructive-border: hsl(from hsl(var(--destructive)) h s calc(l + var(--opaque-button-border-intensity)) / alpha);
 }
 
+/* DARK MODE — "Midnight Study" */
 .dark {
   --button-outline: rgba(255,255,255, .10);
   --badge-outline: rgba(255,255,255, .05);
@@ -149,51 +150,51 @@
   --elevate-1: rgba(255,255,255, .04);
   --elevate-2: rgba(255,255,255, .09);
 
-  --background: 210 50% 10%;
-  --foreground: 40 33% 96%;
-  --border: 210 30% 20%;
-  --card: 210 40% 12%;
-  --card-foreground: 40 33% 96%;
-  --card-border: 210 30% 18%;
-  --sidebar: 210 40% 12%;
-  --sidebar-foreground: 40 33% 96%;
-  --sidebar-border: 210 30% 20%;
-  --sidebar-primary: 210 60% 50%;
-  --sidebar-primary-foreground: 0 0% 100%;
-  --sidebar-accent: 30 80% 55%;
-  --sidebar-accent-foreground: 0 0% 100%;
-  --sidebar-ring: 210 60% 50%;
-  --popover: 210 40% 12%;
-  --popover-foreground: 40 33% 96%;
-  --popover-border: 210 30% 20%;
-  --primary: 210 60% 50%;
-  --primary-foreground: 0 0% 100%;
-  --secondary: 30 80% 55%;
-  --secondary-foreground: 0 0% 100%;
-  --muted: 210 30% 18%;
-  --muted-foreground: 210 20% 65%;
-  --accent: 30 80% 55%;
-  --accent-foreground: 0 0% 100%;
-  --destructive: 0 70% 50%;
+  --background: 255 45% 7%;
+  --foreground: 258 60% 96%;
+  --border: 258 25% 22%;
+  --card: 258 40% 11%;
+  --card-foreground: 258 60% 96%;
+  --card-border: 258 30% 20%;
+  --sidebar: 258 40% 10%;
+  --sidebar-foreground: 258 60% 96%;
+  --sidebar-border: 258 25% 22%;
+  --sidebar-primary: 262 90% 72%;
+  --sidebar-primary-foreground: 258 50% 10%;
+  --sidebar-accent: 15 95% 70%;
+  --sidebar-accent-foreground: 258 50% 10%;
+  --sidebar-ring: 262 90% 72%;
+  --popover: 258 40% 11%;
+  --popover-foreground: 258 60% 96%;
+  --popover-border: 258 30% 20%;
+  --primary: 262 90% 72%;
+  --primary-foreground: 258 50% 10%;
+  --secondary: 158 60% 55%;
+  --secondary-foreground: 258 50% 10%;
+  --muted: 258 30% 16%;
+  --muted-foreground: 258 15% 68%;
+  --accent: 15 95% 70%;
+  --accent-foreground: 258 50% 10%;
+  --destructive: 350 80% 62%;
   --destructive-foreground: 0 0% 100%;
   
-  --input: 210 30% 25%;
-  --ring: 210 60% 50%;
+  --input: 258 25% 22%;
+  --ring: 262 90% 72%;
   
-  --chart-1: 210 60% 50%;
-  --chart-2: 30 80% 55%;
-  --chart-3: 160 50% 40%;
-  --chart-4: 280 40% 50%;
-  --chart-5: 340 50% 50%;
+  --chart-1: 262 90% 72%;
+  --chart-2: 158 60% 55%;
+  --chart-3: 15 95% 70%;
+  --chart-4: 45 95% 65%;
+  --chart-5: 200 90% 65%;
 
-  --shadow-2xs: 0px 2px 0px 0px hsl(0 0% 0% / 0.5);
-  --shadow-xs: 0px 2px 0px 0px hsl(0 0% 0% / 0.5);
-  --shadow-sm: 0px 2px 0px 0px hsl(0 0% 0% / 0.2), 0px 1px 2px -1px hsl(0 0% 0% / 0.5);
-  --shadow: 0px 2px 0px 0px hsl(0 0% 0% / 0.2), 0px 1px 2px -1px hsl(0 0% 0% / 0.5);
-  --shadow-md: 0px 2px 0px 0px hsl(0 0% 0% / 0.2), 0px 2px 4px -1px hsl(0 0% 0% / 0.5);
-  --shadow-lg: 0px 2px 0px 0px hsl(0 0% 0% / 0.2), 0px 4px 6px -1px hsl(0 0% 0% / 0.5);
-  --shadow-xl: 0px 2px 0px 0px hsl(0 0% 0% / 0.2), 0px 8px 10px -1px hsl(0 0% 0% / 0.5);
-  --shadow-2xl: 0px 2px 0px 0px hsl(0 0% 0% / 0.5);
+  --shadow-2xs: 0px 1px 2px 0px hsl(255 60% 4% / 0.5);
+  --shadow-xs: 0px 1px 3px 0px hsl(255 60% 4% / 0.55);
+  --shadow-sm: 0px 1px 3px 0px hsl(255 60% 4% / 0.5), 0px 1px 2px -1px hsl(255 60% 4% / 0.5);
+  --shadow: 0px 2px 6px -1px hsl(255 60% 4% / 0.5), 0px 1px 2px -1px hsl(255 60% 4% / 0.5);
+  --shadow-md: 0px 4px 10px -2px hsl(255 60% 4% / 0.55), 0px 2px 4px -2px hsl(255 60% 4% / 0.5);
+  --shadow-lg: 0px 10px 24px -6px hsl(255 60% 4% / 0.6), 0px 4px 8px -4px hsl(255 60% 4% / 0.45);
+  --shadow-xl: 0px 20px 40px -10px hsl(255 60% 4% / 0.7), 0px 8px 16px -8px hsl(255 60% 4% / 0.5);
+  --shadow-2xl: 0px 30px 60px -12px hsl(255 60% 4% / 0.8);
 }
 
 @layer base {
