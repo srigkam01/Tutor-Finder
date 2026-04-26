@@ -1,19 +1,17 @@
-import { Fragment, useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { useLocation, useSearch } from "wouter";
-import { Search, Filter, SlidersHorizontal, MapPin, BookOpen, Star, User, Home, Monitor } from "lucide-react";
+import { Search, Filter } from "lucide-react";
 import { motion } from "framer-motion";
 
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
-import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectSeparator, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Slider } from "@/components/ui/slider";
-import { Checkbox } from "@/components/ui/checkbox";
 
-import { useListTutors, useListCities, useListSubjects, ListTutorsLessonType, ListTutorsSort } from "@workspace/api-client-react";
+import { useListTutors, useListCities, ListTutorsLessonType, ListTutorsSort } from "@workspace/api-client-react";
 import { TutorCard } from "@/components/tutor-card";
-import { SUBJECT_GROUPS } from "@/lib/subject-options";
+import { CATEGORIES, findCategory, findSubGroup, getLeafOptions } from "@/lib/subject-options";
 
 export default function Tutors() {
   const searchString = useSearch();
@@ -22,6 +20,8 @@ export default function Tutors() {
 
   const initialQ = searchParams.get("q") || "";
   const initialCity = searchParams.get("city") || "";
+  const initialCategory = searchParams.get("cat") || "";
+  const initialSubGroup = searchParams.get("sub") || "";
   const initialSubject = searchParams.get("subject") || "";
   const initialLessonType = (searchParams.get("lessonType") as ListTutorsLessonType) || "";
   const initialMaxRate = searchParams.get("maxRate") ? parseInt(searchParams.get("maxRate")!) : undefined;
@@ -29,23 +29,58 @@ export default function Tutors() {
 
   const [q, setQ] = useState(initialQ);
   const [city, setCity] = useState(initialCity);
+  const [categoryId, setCategoryId] = useState(initialCategory);
+  const [subGroupId, setSubGroupId] = useState(initialSubGroup);
   const [subject, setSubject] = useState(initialSubject);
   const [lessonType, setLessonType] = useState<ListTutorsLessonType | "">(initialLessonType);
   const [maxRate, setMaxRate] = useState<number | undefined>(initialMaxRate);
   const [sort, setSort] = useState<ListTutorsSort>(initialSort);
+
+  const category = useMemo(() => findCategory(categoryId), [categoryId]);
+  const subGroup = useMemo(() => findSubGroup(category, subGroupId), [category, subGroupId]);
+  const leafOptions = useMemo(() => getLeafOptions(category, subGroup), [category, subGroup]);
+  const needsSubGroup = !!category?.subGroups?.length;
+  const showLeaf = !!category && (!needsSubGroup || !!subGroup);
+
+  // Cascade resets
+  const handleCategoryChange = (val: string) => {
+    const next = val === "all" ? "" : val;
+    setCategoryId(next);
+    setSubGroupId("");
+    setSubject("");
+  };
+  const handleSubGroupChange = (val: string) => {
+    setSubGroupId(val);
+    setSubject("");
+  };
+  const handleLeafChange = (val: string) => {
+    setSubject(val === "any" ? "" : val);
+  };
+
+  const clearAllFilters = () => {
+    setQ("");
+    setCity("");
+    setCategoryId("");
+    setSubGroupId("");
+    setSubject("");
+    setLessonType("");
+    setMaxRate(undefined);
+  };
 
   // Sync state to URL
   useEffect(() => {
     const params = new URLSearchParams();
     if (q) params.set("q", q);
     if (city) params.set("city", city);
+    if (categoryId) params.set("cat", categoryId);
+    if (subGroupId) params.set("sub", subGroupId);
     if (subject) params.set("subject", subject);
     if (lessonType) params.set("lessonType", lessonType);
     if (maxRate) params.set("maxRate", maxRate.toString());
     if (sort && sort !== "top_rated") params.set("sort", sort);
-    
+
     setLocation(`/tutors?${params.toString()}`, { replace: true });
-  }, [q, city, subject, lessonType, maxRate, sort, setLocation]);
+  }, [q, city, categoryId, subGroupId, subject, lessonType, maxRate, sort, setLocation]);
 
   const { data: tutors, isLoading } = useListTutors({
     q: q || undefined,
@@ -53,11 +88,10 @@ export default function Tutors() {
     subject: subject || undefined,
     lessonType: lessonType || undefined,
     maxRate: maxRate,
-    sort: sort
+    sort: sort,
   });
 
   const { data: cities } = useListCities();
-  const { data: subjects } = useListSubjects();
 
   return (
     <div className="container mx-auto px-4 py-8 flex flex-col lg:flex-row gap-8">
@@ -69,7 +103,7 @@ export default function Tutors() {
           <div className="space-y-6">
             <div className="space-y-3">
               <label className="text-sm font-medium">City / Area</label>
-              <Select value={city} onValueChange={setCity}>
+              <Select value={city || "all"} onValueChange={(v) => setCity(v === "all" ? "" : v)}>
                 <SelectTrigger>
                   <SelectValue placeholder="All Cities" />
                 </SelectTrigger>
@@ -83,58 +117,56 @@ export default function Tutors() {
             </div>
 
             <div className="space-y-3">
-              <label className="text-sm font-medium">Subject / Course / Exam</label>
-              <Select value={subject} onValueChange={setSubject}>
+              <label className="text-sm font-medium">Category</label>
+              <Select value={categoryId || "all"} onValueChange={handleCategoryChange}>
                 <SelectTrigger>
-                  <SelectValue placeholder="All Subjects" />
+                  <SelectValue placeholder="All Categories" />
                 </SelectTrigger>
                 <SelectContent className="max-h-[420px]">
-                  <SelectItem value="all">All Subjects</SelectItem>
-                  {(() => {
-                    const knownSet = new Set(
-                      SUBJECT_GROUPS.flatMap((g) => g.options.map((o) => o.toLowerCase())),
-                    );
-                    const extras = (subjects ?? []).filter(
-                      (s) => !knownSet.has(s.subject.toLowerCase()),
-                    );
-                    return (
-                      <>
-                        {extras.length > 0 && (
-                          <>
-                            <SelectSeparator />
-                            <SelectGroup>
-                              <SelectLabel>Available from Tutors</SelectLabel>
-                              {extras.map((s) => (
-                                <SelectItem key={`x-${s.subject}`} value={s.subject}>
-                                  {s.subject} ({s.tutorCount})
-                                </SelectItem>
-                              ))}
-                            </SelectGroup>
-                          </>
-                        )}
-                        {SUBJECT_GROUPS.map((group) => (
-                          <Fragment key={group.label}>
-                            <SelectSeparator />
-                            <SelectGroup>
-                              <SelectLabel>{group.label}</SelectLabel>
-                              {group.options.map((opt) => (
-                                <SelectItem key={`${group.label}-${opt}`} value={opt}>
-                                  {opt}
-                                </SelectItem>
-                              ))}
-                            </SelectGroup>
-                          </Fragment>
-                        ))}
-                      </>
-                    );
-                  })()}
+                  <SelectItem value="all">All Categories</SelectItem>
+                  {CATEGORIES.map((c) => (
+                    <SelectItem key={c.id} value={c.id}>{c.label}</SelectItem>
+                  ))}
                 </SelectContent>
               </Select>
             </div>
 
+            {needsSubGroup && category && (
+              <div className="space-y-3">
+                <label className="text-sm font-medium">{category.subGroupLabel ?? "Sub-category"}</label>
+                <Select value={subGroupId} onValueChange={handleSubGroupChange}>
+                  <SelectTrigger>
+                    <SelectValue placeholder={`Select ${category.subGroupLabel?.toLowerCase() ?? "sub-category"}`} />
+                  </SelectTrigger>
+                  <SelectContent className="max-h-[420px]">
+                    {category.subGroups!.map((g) => (
+                      <SelectItem key={g.id} value={g.id}>{g.label}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
+
+            {showLeaf && category && (
+              <div className="space-y-3">
+                <label className="text-sm font-medium">{category.leafLabel ?? "Subject"}</label>
+                <Select value={subject || "any"} onValueChange={handleLeafChange}>
+                  <SelectTrigger>
+                    <SelectValue placeholder={`Any ${category.leafLabel?.toLowerCase() ?? "subject"}`} />
+                  </SelectTrigger>
+                  <SelectContent className="max-h-[420px]">
+                    <SelectItem value="any">Any {category.leafLabel?.toLowerCase() ?? "subject"}</SelectItem>
+                    {leafOptions.map((opt) => (
+                      <SelectItem key={opt.value} value={opt.value}>{opt.label}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
+
             <div className="space-y-3">
               <label className="text-sm font-medium">Lesson Type</label>
-              <Select value={lessonType} onValueChange={(val) => setLessonType(val as any)}>
+              <Select value={lessonType || "all"} onValueChange={(v) => setLessonType((v === "all" ? "" : v) as ListTutorsLessonType | "")}>
                 <SelectTrigger>
                   <SelectValue placeholder="Any Type" />
                 </SelectTrigger>
@@ -161,9 +193,7 @@ export default function Tutors() {
               />
             </div>
             
-            <Button variant="outline" className="w-full" onClick={() => {
-              setQ(""); setCity(""); setSubject(""); setLessonType(""); setMaxRate(undefined);
-            }}>
+            <Button variant="outline" className="w-full" onClick={clearAllFilters}>
               Clear Filters
             </Button>
           </div>
@@ -196,10 +226,9 @@ export default function Tutors() {
                   <SheetTitle>Filters</SheetTitle>
                 </SheetHeader>
                 <div className="space-y-6 py-6">
-                  {/* Duplicate filters for mobile */}
                   <div className="space-y-3">
                     <label className="text-sm font-medium">City / Area</label>
-                    <Select value={city} onValueChange={setCity}>
+                    <Select value={city || "all"} onValueChange={(v) => setCity(v === "all" ? "" : v)}>
                       <SelectTrigger>
                         <SelectValue placeholder="All Cities" />
                       </SelectTrigger>
@@ -211,8 +240,87 @@ export default function Tutors() {
                       </SelectContent>
                     </Select>
                   </div>
-                  
-                  {/* Add other filters similar to desktop */}
+
+                  <div className="space-y-3">
+                    <label className="text-sm font-medium">Category</label>
+                    <Select value={categoryId || "all"} onValueChange={handleCategoryChange}>
+                      <SelectTrigger>
+                        <SelectValue placeholder="All Categories" />
+                      </SelectTrigger>
+                      <SelectContent className="max-h-[60vh]">
+                        <SelectItem value="all">All Categories</SelectItem>
+                        {CATEGORIES.map((c) => (
+                          <SelectItem key={c.id} value={c.id}>{c.label}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+
+                  {needsSubGroup && category && (
+                    <div className="space-y-3">
+                      <label className="text-sm font-medium">{category.subGroupLabel ?? "Sub-category"}</label>
+                      <Select value={subGroupId} onValueChange={handleSubGroupChange}>
+                        <SelectTrigger>
+                          <SelectValue placeholder={`Select ${category.subGroupLabel?.toLowerCase() ?? "sub-category"}`} />
+                        </SelectTrigger>
+                        <SelectContent className="max-h-[60vh]">
+                          {category.subGroups!.map((g) => (
+                            <SelectItem key={g.id} value={g.id}>{g.label}</SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  )}
+
+                  {showLeaf && category && (
+                    <div className="space-y-3">
+                      <label className="text-sm font-medium">{category.leafLabel ?? "Subject"}</label>
+                      <Select value={subject || "any"} onValueChange={handleLeafChange}>
+                        <SelectTrigger>
+                          <SelectValue placeholder={`Any ${category.leafLabel?.toLowerCase() ?? "subject"}`} />
+                        </SelectTrigger>
+                        <SelectContent className="max-h-[60vh]">
+                          <SelectItem value="any">Any {category.leafLabel?.toLowerCase() ?? "subject"}</SelectItem>
+                          {leafOptions.map((opt) => (
+                            <SelectItem key={opt.value} value={opt.value}>{opt.label}</SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  )}
+
+                  <div className="space-y-3">
+                    <label className="text-sm font-medium">Lesson Type</label>
+                    <Select value={lessonType || "all"} onValueChange={(v) => setLessonType((v === "all" ? "" : v) as ListTutorsLessonType | "")}>
+                      <SelectTrigger>
+                        <SelectValue placeholder="Any Type" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="all">Any Type</SelectItem>
+                        <SelectItem value="one_to_one">One-to-one</SelectItem>
+                        <SelectItem value="home">Home tuition</SelectItem>
+                        <SelectItem value="online">Online</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+
+                  <div className="space-y-3">
+                    <div className="flex justify-between items-center">
+                      <label className="text-sm font-medium">Max Hourly Rate</label>
+                      <span className="text-sm text-muted-foreground">{maxRate ? `₹${maxRate}` : "Any"}</span>
+                    </div>
+                    <Slider
+                      value={[maxRate || 3000]}
+                      min={200}
+                      max={3000}
+                      step={100}
+                      onValueChange={([val]) => setMaxRate(val === 3000 ? undefined : val)}
+                    />
+                  </div>
+
+                  <Button variant="outline" className="w-full" onClick={clearAllFilters}>
+                    Clear Filters
+                  </Button>
                 </div>
               </SheetContent>
             </Sheet>
@@ -259,9 +367,7 @@ export default function Tutors() {
               <p className="text-muted-foreground max-w-sm mx-auto mb-6">
                 We couldn't find any tutors matching your current filters. Try adjusting your search criteria.
               </p>
-              <Button variant="outline" onClick={() => {
-                setQ(""); setCity(""); setSubject(""); setLessonType(""); setMaxRate(undefined);
-              }}>
+              <Button variant="outline" onClick={clearAllFilters}>
                 Clear all filters
               </Button>
             </div>
