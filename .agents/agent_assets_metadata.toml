@@ -1,0 +1,32 @@
+uploads = []
+outputs = []
+
+[[generated]]
+id = "rMHS-NZxyRSdUgEfbisp0"
+uri = "file://artifacts/tutorlink/public/images/hero.png"
+type = "image"
+title = "Tutor helping student at home"
+
+[[generated]]
+id = "7gdDyo_Nq1g_pdQ3-ZdAH"
+uri = "file://artifacts/tutorlink/public/images/tutor-1.png"
+type = "image"
+title = "Female math tutor headshot"
+
+[[generated]]
+id = "-p5ImiGWTjBrDmzXZojXL"
+uri = "file://artifacts/tutorlink/public/images/tutor-2.png"
+type = "image"
+title = "Male science tutor headshot"
+
+[[generated]]
+id = "GDVukCeVejCiRbJWEu7il"
+uri = "file://artifacts/tutorlink/public/images/tutor-3.png"
+type = "image"
+title = "Young female English tutor"
+
+[[generated]]
+id = "pWxvXs9lwGW9CazJvvDEd"
+uri = "file://artifacts/tutorlink/public/images/tutor-4.png"
+type = "image"
+title = "Older male history tutor"

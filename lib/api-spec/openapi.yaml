@@ -3,20 +3,25 @@ info:
   # Do not change the title, if the title changes, the import paths will be broken
   title: Api
   version: 0.1.0
-  description: API specification
+  description: TutorLink — connect students with private tutors and home coaches.
 servers:
   - url: /api
     description: Base API path
 tags:
   - name: health
     description: Health operations
+  - name: tutors
+    description: Tutor profiles and search
+  - name: reviews
+    description: Reviews from students and parents
+  - name: meta
+    description: Filter metadata, dashboards, and aggregates
 paths:
   /healthz:
     get:
       operationId: healthCheck
       tags: [health]
       summary: Health check
-      description: Returns server health status
       responses:
         "200":
           description: Healthy
@@ -24,13 +29,414 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+
+  /tutors:
+    get:
+      operationId: listTutors
+      tags: [tutors]
+      summary: Search tutors
+      parameters:
+        - in: query
+          name: q
+          schema: { type: string }
+          description: Free-text search across name, bio, qualifications
+        - in: query
+          name: city
+          schema: { type: string }
+        - in: query
+          name: subject
+          schema: { type: string }
+        - in: query
+          name: lessonType
+          schema:
+            type: string
+            enum: [one_to_one, home, online]
+        - in: query
+          name: maxRate
+          schema: { type: number }
+        - in: query
+          name: sort
+          schema:
+            type: string
+            enum: [top_rated, lowest_price, most_reviewed, newest]
+            default: top_rated
+      responses:
+        "200":
+          description: List of tutors
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/TutorSummary" }
+    post:
+      operationId: createTutor
+      tags: [tutors]
+      summary: Register a tutor
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateTutorBody" }
+      responses:
+        "201":
+          description: Tutor created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Tutor" }
+
+  /tutors/{tutorId}:
+    get:
+      operationId: getTutor
+      tags: [tutors]
+      summary: Get a tutor profile
+      parameters:
+        - in: path
+          name: tutorId
+          required: true
+          schema: { type: integer }
+      responses:
+        "200":
+          description: Tutor profile
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Tutor" }
+        "404":
+          description: Not found
+
+  /tutors/{tutorId}/reviews:
+    get:
+      operationId: listTutorReviews
+      tags: [reviews]
+      summary: List reviews for a tutor
+      parameters:
+        - in: path
+          name: tutorId
+          required: true
+          schema: { type: integer }
+      responses:
+        "200":
+          description: Reviews
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Review" }
+    post:
+      operationId: createTutorReview
+      tags: [reviews]
+      summary: Post a review for a tutor
+      parameters:
+        - in: path
+          name: tutorId
+          required: true
+          schema: { type: integer }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateReviewBody" }
+      responses:
+        "201":
+          description: Review created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Review" }
+
+  /meta/subjects:
+    get:
+      operationId: listSubjects
+      tags: [meta]
+      summary: Distinct subjects taught (with counts)
+      responses:
+        "200":
+          description: Subjects
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/SubjectFacet" }
+
+  /meta/cities:
+    get:
+      operationId: listCities
+      tags: [meta]
+      summary: Distinct cities/areas (with counts)
+      responses:
+        "200":
+          description: Cities
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/CityFacet" }
+
+  /meta/stats:
+    get:
+      operationId: getPlatformStats
+      tags: [meta]
+      summary: Platform-wide stats for the homepage
+      responses:
+        "200":
+          description: Stats
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PlatformStats" }
+
+  /meta/featured-tutors:
+    get:
+      operationId: listFeaturedTutors
+      tags: [meta]
+      summary: A hand-picked set of top-rated, well-reviewed tutors
+      responses:
+        "200":
+          description: Featured tutors
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/TutorSummary" }
+
+  /meta/recent-reviews:
+    get:
+      operationId: listRecentReviews
+      tags: [meta]
+      summary: Most recent reviews across all tutors
+      responses:
+        "200":
+          description: Recent reviews
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/RecentReview" }
+
 components:
   schemas:
     HealthStatus:
       type: object
       properties:
-        status:
-          type: string
-      required:
-        - status
+        status: { type: string }
+      required: [status]
 
+    LessonType:
+      type: string
+      enum: [one_to_one, home, online]
+
+    ReviewerType:
+      type: string
+      enum: [student, parent]
+
+    DayOfWeek:
+      type: string
+      enum: [monday, tuesday, wednesday, thursday, friday, saturday, sunday]
+
+    SubjectEntry:
+      type: object
+      properties:
+        subject: { type: string }
+        level: { type: string, description: "e.g. Primary, Secondary, College" }
+      required: [subject, level]
+
+    AvailabilityEntry:
+      type: object
+      properties:
+        day: { $ref: "#/components/schemas/DayOfWeek" }
+        startTime: { type: string, description: "HH:mm 24h" }
+        endTime: { type: string, description: "HH:mm 24h" }
+      required: [day, startTime, endTime]
+
+    TutorSummary:
+      type: object
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        headline: { type: string }
+        city: { type: string }
+        area: { type: string }
+        hourlyRate: { type: number }
+        photoUrl: { type: string }
+        experienceYears: { type: integer }
+        lessonTypes:
+          type: array
+          items: { $ref: "#/components/schemas/LessonType" }
+        subjects:
+          type: array
+          items: { type: string }
+        averageRating: { type: number }
+        reviewCount: { type: integer }
+      required:
+        - id
+        - name
+        - headline
+        - city
+        - area
+        - hourlyRate
+        - photoUrl
+        - experienceYears
+        - lessonTypes
+        - subjects
+        - averageRating
+        - reviewCount
+
+    Tutor:
+      type: object
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        email: { type: string }
+        phone: { type: string }
+        headline: { type: string }
+        bio: { type: string }
+        city: { type: string }
+        area: { type: string }
+        hourlyRate: { type: number }
+        photoUrl: { type: string }
+        experienceYears: { type: integer }
+        qualifications: { type: string }
+        lessonTypes:
+          type: array
+          items: { $ref: "#/components/schemas/LessonType" }
+        subjects:
+          type: array
+          items: { $ref: "#/components/schemas/SubjectEntry" }
+        availability:
+          type: array
+          items: { $ref: "#/components/schemas/AvailabilityEntry" }
+        averageRating: { type: number }
+        reviewCount: { type: integer }
+        createdAt: { type: string, format: date-time }
+      required:
+        - id
+        - name
+        - email
+        - phone
+        - headline
+        - bio
+        - city
+        - area
+        - hourlyRate
+        - photoUrl
+        - experienceYears
+        - qualifications
+        - lessonTypes
+        - subjects
+        - availability
+        - averageRating
+        - reviewCount
+        - createdAt
+
+    CreateTutorBody:
+      type: object
+      properties:
+        name: { type: string, minLength: 2 }
+        email: { type: string, format: email }
+        phone: { type: string, minLength: 5 }
+        headline: { type: string, minLength: 4 }
+        bio: { type: string, minLength: 10 }
+        city: { type: string, minLength: 2 }
+        area: { type: string, minLength: 2 }
+        hourlyRate: { type: number, minimum: 1 }
+        photoUrl: { type: string }
+        experienceYears: { type: integer, minimum: 0 }
+        qualifications: { type: string, minLength: 2 }
+        lessonTypes:
+          type: array
+          minItems: 1
+          items: { $ref: "#/components/schemas/LessonType" }
+        subjects:
+          type: array
+          minItems: 1
+          items: { $ref: "#/components/schemas/SubjectEntry" }
+        availability:
+          type: array
+          minItems: 1
+          items: { $ref: "#/components/schemas/AvailabilityEntry" }
+      required:
+        - name
+        - email
+        - phone
+        - headline
+        - bio
+        - city
+        - area
+        - hourlyRate
+        - experienceYears
+        - qualifications
+        - lessonTypes
+        - subjects
+        - availability
+
+    Review:
+      type: object
+      properties:
+        id: { type: integer }
+        tutorId: { type: integer }
+        reviewerName: { type: string }
+        reviewerType: { $ref: "#/components/schemas/ReviewerType" }
+        rating: { type: integer, minimum: 1, maximum: 5 }
+        comment: { type: string }
+        createdAt: { type: string, format: date-time }
+      required:
+        - id
+        - tutorId
+        - reviewerName
+        - reviewerType
+        - rating
+        - comment
+        - createdAt
+
+    CreateReviewBody:
+      type: object
+      properties:
+        reviewerName: { type: string, minLength: 2 }
+        reviewerType: { $ref: "#/components/schemas/ReviewerType" }
+        rating: { type: integer, minimum: 1, maximum: 5 }
+        comment: { type: string, minLength: 4 }
+      required: [reviewerName, reviewerType, rating, comment]
+
+    SubjectFacet:
+      type: object
+      properties:
+        subject: { type: string }
+        tutorCount: { type: integer }
+      required: [subject, tutorCount]
+
+    CityFacet:
+      type: object
+      properties:
+        city: { type: string }
+        tutorCount: { type: integer }
+      required: [city, tutorCount]
+
+    PlatformStats:
+      type: object
+      properties:
+        tutorCount: { type: integer }
+        subjectCount: { type: integer }
+        cityCount: { type: integer }
+        reviewCount: { type: integer }
+        averageRating: { type: number }
+      required: [tutorCount, subjectCount, cityCount, reviewCount, averageRating]
+
+    RecentReview:
+      type: object
+      properties:
+        id: { type: integer }
+        tutorId: { type: integer }
+        tutorName: { type: string }
+        tutorPhotoUrl: { type: string }
+        reviewerName: { type: string }
+        reviewerType: { $ref: "#/components/schemas/ReviewerType" }
+        rating: { type: integer }
+        comment: { type: string }
+        createdAt: { type: string, format: date-time }
+      required:
+        - id
+        - tutorId
+        - tutorName
+        - tutorPhotoUrl
+        - reviewerName
+        - reviewerType
+        - rating
+        - comment
+        - createdAt

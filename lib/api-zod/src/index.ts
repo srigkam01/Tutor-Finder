@@ -1,2 +1,21 @@
 export * from "./generated/api";
-export * from "./generated/types";
+export type {
+  AvailabilityEntry,
+  CityFacet,
+  CreateReviewBody,
+  DayOfWeek,
+  HealthStatus,
+  LessonType,
+  ListTutorsLessonType,
+  ListTutorsParams,
+  ListTutorsSort,
+  PlatformStats,
+  RecentReview,
+  Review,
+  ReviewerType,
+  SubjectEntry,
+  SubjectFacet,
+  Tutor,
+  TutorSummary,
+  CreateTutorBody as CreateTutorBodyType,
+} from "./generated/types";

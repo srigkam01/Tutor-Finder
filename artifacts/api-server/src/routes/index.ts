@@ -1,8 +1,27 @@
-import { Router, type IRouter } from "express";
+import { Router, type IRouter, type ErrorRequestHandler } from "express";
+import { ZodError } from "zod";
 import healthRouter from "./health";
+import tutorsRouter from "./tutors";
+import reviewsRouter from "./reviews";
+import metaRouter from "./meta";
 
 const router: IRouter = Router();
 
 router.use(healthRouter);
+router.use(tutorsRouter);
+router.use(reviewsRouter);
+router.use(metaRouter);
+
+const errorHandler: ErrorRequestHandler = (err, req, res, _next) => {
+  if (err instanceof ZodError) {
+    req.log?.warn({ err: err.issues }, "Validation error");
+    res.status(400).json({ error: "Validation error", issues: err.issues });
+    return;
+  }
+  req.log?.error({ err }, "Unhandled route error");
+  res.status(500).json({ error: "Internal server error" });
+};
+
+router.use(errorHandler);
 
 export default router;
