@@ -77,7 +77,7 @@ export default function RegisterTutor() {
       photoUrl: DEMO_IMAGES[Math.floor(Math.random() * DEMO_IMAGES.length)],
       qualifications: "",
       experienceYears: 0,
-      hourlyRate: 25,
+      hourlyRate: 800,
       city: "",
       area: "",
       lessonTypes: ["online"],
@@ -250,7 +250,7 @@ export default function RegisterTutor() {
                       <FormItem><FormLabel>Years of Experience</FormLabel><FormControl><Input type="number" min="0" {...field} /></FormControl><FormMessage /></FormItem>
                     )} />
                     <FormField control={form.control} name="hourlyRate" render={({ field }) => (
-                      <FormItem><FormLabel>Hourly Rate ($)</FormLabel><FormControl><Input type="number" min="1" {...field} /></FormControl><FormMessage /></FormItem>
+                      <FormItem><FormLabel>Hourly Rate (₹)</FormLabel><FormControl><Input type="number" min="1" {...field} /></FormControl><FormMessage /></FormItem>
                     )} />
                   </div>
 

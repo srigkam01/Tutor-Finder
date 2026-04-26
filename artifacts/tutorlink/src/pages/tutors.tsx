@@ -114,14 +114,14 @@ export default function Tutors() {
             <div className="space-y-3">
               <div className="flex justify-between items-center">
                 <label className="text-sm font-medium">Max Hourly Rate</label>
-                <span className="text-sm text-muted-foreground">{maxRate ? `$${maxRate}` : "Any"}</span>
+                <span className="text-sm text-muted-foreground">{maxRate ? `₹${maxRate}` : "Any"}</span>
               </div>
               <Slider
-                value={[maxRate || 100]}
-                min={10}
-                max={100}
-                step={5}
-                onValueChange={([val]) => setMaxRate(val === 100 ? undefined : val)}
+                value={[maxRate || 3000]}
+                min={200}
+                max={3000}
+                step={100}
+                onValueChange={([val]) => setMaxRate(val === 3000 ? undefined : val)}
               />
             </div>
             

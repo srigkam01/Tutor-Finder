@@ -7,7 +7,7 @@ import { TutorSummary, LessonType } from "@workspace/api-client-react";
 import { StarRating } from "./star-rating";
 
 const formatCurrency = (value: number) => 
-  new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 }).format(value);
+  new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(value);
 
 const LessonTypeIcon = ({ type }: { type: LessonType }) => {
   switch (type) {

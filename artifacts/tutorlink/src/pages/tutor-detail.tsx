@@ -36,7 +36,7 @@ import {
 import { StarRating, InteractiveStarRating } from "@/components/star-rating";
 
 const formatCurrency = (value: number) => 
-  new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 }).format(value);
+  new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(value);
 
 const formatLessonType = (type: LessonType) => {
   switch (type) {
