@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { Fragment, useState, useEffect } from "react";
 import { useLocation, useSearch } from "wouter";
 import { Search, Filter, SlidersHorizontal, MapPin, BookOpen, Star, User, Home, Monitor } from "lucide-react";
 import { motion } from "framer-motion";
@@ -6,13 +6,14 @@ import { motion } from "framer-motion";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectSeparator, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Slider } from "@/components/ui/slider";
 import { Checkbox } from "@/components/ui/checkbox";
 
 import { useListTutors, useListCities, useListSubjects, ListTutorsLessonType, ListTutorsSort } from "@workspace/api-client-react";
 import { TutorCard } from "@/components/tutor-card";
+import { SUBJECT_GROUPS } from "@/lib/subject-options";
 
 export default function Tutors() {
   const searchString = useSearch();
@@ -82,16 +83,51 @@ export default function Tutors() {
             </div>
 
             <div className="space-y-3">
-              <label className="text-sm font-medium">Subject</label>
+              <label className="text-sm font-medium">Subject / Course / Exam</label>
               <Select value={subject} onValueChange={setSubject}>
                 <SelectTrigger>
                   <SelectValue placeholder="All Subjects" />
                 </SelectTrigger>
-                <SelectContent>
+                <SelectContent className="max-h-[420px]">
                   <SelectItem value="all">All Subjects</SelectItem>
-                  {subjects?.map(s => (
-                    <SelectItem key={s.subject} value={s.subject}>{s.subject} ({s.tutorCount})</SelectItem>
-                  ))}
+                  {(() => {
+                    const knownSet = new Set(
+                      SUBJECT_GROUPS.flatMap((g) => g.options.map((o) => o.toLowerCase())),
+                    );
+                    const extras = (subjects ?? []).filter(
+                      (s) => !knownSet.has(s.subject.toLowerCase()),
+                    );
+                    return (
+                      <>
+                        {extras.length > 0 && (
+                          <>
+                            <SelectSeparator />
+                            <SelectGroup>
+                              <SelectLabel>Available from Tutors</SelectLabel>
+                              {extras.map((s) => (
+                                <SelectItem key={`x-${s.subject}`} value={s.subject}>
+                                  {s.subject} ({s.tutorCount})
+                                </SelectItem>
+                              ))}
+                            </SelectGroup>
+                          </>
+                        )}
+                        {SUBJECT_GROUPS.map((group) => (
+                          <Fragment key={group.label}>
+                            <SelectSeparator />
+                            <SelectGroup>
+                              <SelectLabel>{group.label}</SelectLabel>
+                              {group.options.map((opt) => (
+                                <SelectItem key={`${group.label}-${opt}`} value={opt}>
+                                  {opt}
+                                </SelectItem>
+                              ))}
+                            </SelectGroup>
+                          </Fragment>
+                        ))}
+                      </>
+                    );
+                  })()}
                 </SelectContent>
               </Select>
             </div>
