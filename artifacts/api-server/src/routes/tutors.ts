@@ -12,6 +12,7 @@ import {
   GetTutorParams,
   ListTutorsQueryParams,
 } from "@workspace/api-zod";
+import { verifiedApprovedPredicate } from "../lib/trust";
 
 const router: IRouter = Router();
 
@@ -43,6 +44,7 @@ async function buildSummaries(rows: TutorRowSummary[]) {
     if (!list.includes(s.subject)) list.push(s.subject);
   }
 
+  // Verified-only averages: only booking+ tier approved reviews count
   const ratingRows = await db
     .select({
       tutorId: reviewsTable.tutorId,
@@ -50,7 +52,7 @@ async function buildSummaries(rows: TutorRowSummary[]) {
       count: sql<string>`COUNT(*)`,
     })
     .from(reviewsTable)
-    .where(inArray(reviewsTable.tutorId, ids))
+    .where(and(inArray(reviewsTable.tutorId, ids), verifiedApprovedPredicate()))
     .groupBy(reviewsTable.tutorId);
 
   const ratingByTutor = new Map<number, { avg: number; count: number }>();
@@ -150,6 +152,7 @@ router.post("/tutors", async (req, res) => {
     const inserted = await tx
       .insert(tutorsTable)
       .values({
+        ownerUserId: req.user?.id ?? null,
         name: body.name,
         email: body.email,
         phone: body.phone,
@@ -213,13 +216,14 @@ async function loadFullTutor(id: number) {
     .from(tutorAvailabilityTable)
     .where(eq(tutorAvailabilityTable.tutorId, id));
 
+  // Verified-only public average
   const ratingRows = await db
     .select({
       avg: sql<string>`COALESCE(AVG(${reviewsTable.rating}), 0)`,
       count: sql<string>`COUNT(*)`,
     })
     .from(reviewsTable)
-    .where(eq(reviewsTable.tutorId, id));
+    .where(and(eq(reviewsTable.tutorId, id), verifiedApprovedPredicate()));
   const rating = ratingRows[0];
 
   return {

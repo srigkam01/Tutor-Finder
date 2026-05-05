@@ -9,6 +9,15 @@ export interface HealthStatus {
   status: string;
 }
 
+export interface Ok {
+  ok: boolean;
+}
+
+export interface ApiError {
+  error: string;
+  code?: string;
+}
+
 export type LessonType = (typeof LessonType)[keyof typeof LessonType];
 
 export const LessonType = {
@@ -22,6 +31,42 @@ export type ReviewerType = (typeof ReviewerType)[keyof typeof ReviewerType];
 export const ReviewerType = {
   student: "student",
   parent: "parent",
+} as const;
+
+export type UserRole = (typeof UserRole)[keyof typeof UserRole];
+
+export const UserRole = {
+  student: "student",
+  parent: "parent",
+  tutor: "tutor",
+  admin: "admin",
+} as const;
+
+/**
+ * Tier of trust attached to a review's author.
+anonymous = no account; phone = phone-OTP-verified;
+booking = phone-verified AND booked/contacted this tutor;
+id = also DigiLocker/Aadhaar-verified;
+school = also vouched for by their registered school.
+
+ */
+export type TrustTier = (typeof TrustTier)[keyof typeof TrustTier];
+
+export const TrustTier = {
+  anonymous: "anonymous",
+  phone: "phone",
+  booking: "booking",
+  id: "id",
+  school: "school",
+} as const;
+
+export type ReviewStatus = (typeof ReviewStatus)[keyof typeof ReviewStatus];
+
+export const ReviewStatus = {
+  approved: "approved",
+  pending: "pending",
+  rejected: "rejected",
+  flagged: "flagged",
 } as const;
 
 export type DayOfWeek = (typeof DayOfWeek)[keyof typeof DayOfWeek];
@@ -48,6 +93,56 @@ export interface AvailabilityEntry {
   startTime: string;
   /** HH:mm 24h */
   endTime: string;
+}
+
+export interface User {
+  id: number;
+  name: string;
+  phone: string;
+  role: UserRole;
+  email?: string | null;
+  phoneVerified: boolean;
+  idVerified: boolean;
+  schoolVerified: boolean;
+  /** If this user owns a tutor profile, its id. */
+  ownedTutorId?: number | null;
+}
+
+export interface CurrentUserResponse {
+  user: User | null;
+}
+
+export interface RequestOtpBody {
+  /**
+   * E.164 or Indian 10-digit phone number
+   * @minLength 6
+   */
+  phone: string;
+}
+
+export interface RequestOtpResponse {
+  ok: boolean;
+  /** DEV ONLY — when the server runs in development mode it returns the
+generated OTP here so the UI can auto-fill it for testing. NEVER
+present in production responses.
+ */
+  devCode?: string | null;
+}
+
+export interface VerifyOtpBody {
+  /** @minLength 6 */
+  phone: string;
+  /**
+   * @minLength 4
+   * @maxLength 8
+   */
+  code: string;
+  /**
+   * Required only on first sign-in (when the account is being created).
+   * @minLength 2
+   */
+  name?: string;
+  role?: UserRole;
 }
 
 export interface TutorSummary {
@@ -115,6 +210,22 @@ export interface CreateTutorBody {
   availability: AvailabilityEntry[];
 }
 
+export interface ContactStatus {
+  hasContacted: boolean;
+  contactedAt?: string | null;
+  eligibleToReview: boolean;
+  cooldownDays: number;
+  /** Milliseconds until the user can post a review (0 if eligible now) */
+  cooldownRemainingMs: number;
+  alreadyReviewed: boolean;
+  signedIn: boolean;
+}
+
+export interface ReviewReply {
+  body: string;
+  createdAt: string;
+}
+
 export interface Review {
   id: number;
   tutorId: number;
@@ -126,20 +237,57 @@ export interface Review {
    */
   rating: number;
   comment: string;
+  trustTier: TrustTier;
+  status: ReviewStatus;
   createdAt: string;
+  reply: ReviewReply | null;
 }
 
 export interface CreateReviewBody {
-  /** @minLength 2 */
-  reviewerName: string;
   reviewerType: ReviewerType;
   /**
    * @minimum 1
    * @maximum 5
    */
   rating: number;
-  /** @minLength 4 */
+  /** @minLength 10 */
   comment: string;
+}
+
+export interface ReplyBody {
+  /**
+   * @minLength 4
+   * @maxLength 2000
+   */
+  body: string;
+}
+
+export interface ModerationReview {
+  id: number;
+  tutorId: number;
+  tutorName: string;
+  reviewerName: string;
+  reviewerType: ReviewerType;
+  rating: number;
+  comment: string;
+  trustTier: TrustTier;
+  status: ReviewStatus;
+  flaggedReason?: string | null;
+  ipAddress?: string | null;
+  createdAt: string;
+}
+
+export type ModerationDecisionBodyDecision =
+  (typeof ModerationDecisionBodyDecision)[keyof typeof ModerationDecisionBodyDecision];
+
+export const ModerationDecisionBodyDecision = {
+  approve: "approve",
+  reject: "reject",
+} as const;
+
+export interface ModerationDecisionBody {
+  decision: ModerationDecisionBodyDecision;
+  reason?: string;
 }
 
 export interface SubjectFacet {
@@ -169,6 +317,7 @@ export interface RecentReview {
   reviewerType: ReviewerType;
   rating: number;
   comment: string;
+  trustTier: TrustTier;
   createdAt: string;
 }
 
@@ -201,4 +350,17 @@ export const ListTutorsSort = {
   lowest_price: "lowest_price",
   most_reviewed: "most_reviewed",
   newest: "newest",
+} as const;
+
+export type ListReviewsForModerationParams = {
+  status?: ListReviewsForModerationStatus;
+};
+
+export type ListReviewsForModerationStatus =
+  (typeof ListReviewsForModerationStatus)[keyof typeof ListReviewsForModerationStatus];
+
+export const ListReviewsForModerationStatus = {
+  pending: "pending",
+  flagged: "flagged",
+  all: "all",
 } as const;

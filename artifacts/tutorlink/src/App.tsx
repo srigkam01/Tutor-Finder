@@ -4,10 +4,13 @@ import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import NotFound from "@/pages/not-found";
 import { Navbar } from "@/components/navbar";
+import { AuthProvider } from "@/hooks/use-auth";
+import { AuthModal } from "@/components/auth-modal";
 import Home from "@/pages/home";
 import Tutors from "@/pages/tutors";
 import TutorDetail from "@/pages/tutor-detail";
 import RegisterTutor from "@/pages/register-tutor";
+import Admin from "@/pages/admin";
 
 const queryClient = new QueryClient();
 
@@ -21,6 +24,7 @@ function Router() {
           <Route path="/tutors" component={Tutors} />
           <Route path="/tutors/:id" component={TutorDetail} />
           <Route path="/register" component={RegisterTutor} />
+          <Route path="/admin" component={Admin} />
           <Route component={NotFound} />
         </Switch>
       </main>
@@ -29,6 +33,7 @@ function Router() {
           <p>&copy; {new Date().getFullYear()} TutorLink. All rights reserved.</p>
         </div>
       </footer>
+      <AuthModal />
     </div>
   );
 }
@@ -37,10 +42,12 @@ function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <TooltipProvider>
-        <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, "")}>
-          <Router />
-        </WouterRouter>
-        <Toaster />
+        <AuthProvider>
+          <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, "")}>
+            <Router />
+          </WouterRouter>
+          <Toaster />
+        </AuthProvider>
       </TooltipProvider>
     </QueryClientProvider>
   );

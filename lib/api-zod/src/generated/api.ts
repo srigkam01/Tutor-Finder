@@ -15,6 +15,96 @@ export const HealthCheckResponse = zod.object({
 });
 
 /**
+ * @summary Request a one-time-password to a phone number
+ */
+export const requestOtpBodyPhoneMin = 6;
+
+export const RequestOtpBody = zod.object({
+  phone: zod
+    .string()
+    .min(requestOtpBodyPhoneMin)
+    .describe("E.164 or Indian 10-digit phone number"),
+});
+
+export const RequestOtpResponse = zod.object({
+  ok: zod.boolean(),
+  devCode: zod
+    .string()
+    .nullish()
+    .describe(
+      "DEV ONLY — when the server runs in development mode it returns the\ngenerated OTP here so the UI can auto-fill it for testing. NEVER\npresent in production responses.\n",
+    ),
+});
+
+/**
+ * @summary Verify an OTP and start a session
+ */
+export const verifyOtpBodyPhoneMin = 6;
+
+export const verifyOtpBodyCodeMin = 4;
+export const verifyOtpBodyCodeMax = 8;
+
+export const verifyOtpBodyNameMin = 2;
+
+export const VerifyOtpBody = zod.object({
+  phone: zod.string().min(verifyOtpBodyPhoneMin),
+  code: zod.string().min(verifyOtpBodyCodeMin).max(verifyOtpBodyCodeMax),
+  name: zod
+    .string()
+    .min(verifyOtpBodyNameMin)
+    .optional()
+    .describe(
+      "Required only on first sign-in (when the account is being created).",
+    ),
+  role: zod.enum(["student", "parent", "tutor", "admin"]).optional(),
+});
+
+export const VerifyOtpResponse = zod.object({
+  id: zod.number(),
+  name: zod.string(),
+  phone: zod.string(),
+  role: zod.enum(["student", "parent", "tutor", "admin"]),
+  email: zod.string().nullish(),
+  phoneVerified: zod.boolean(),
+  idVerified: zod.boolean(),
+  schoolVerified: zod.boolean(),
+  ownedTutorId: zod
+    .number()
+    .nullish()
+    .describe("If this user owns a tutor profile, its id."),
+});
+
+/**
+ * @summary Return the currently signed-in user, or null
+ */
+export const GetCurrentUserResponse = zod.object({
+  user: zod.union([
+    zod.object({
+      id: zod.number(),
+      name: zod.string(),
+      phone: zod.string(),
+      role: zod.enum(["student", "parent", "tutor", "admin"]),
+      email: zod.string().nullish(),
+      phoneVerified: zod.boolean(),
+      idVerified: zod.boolean(),
+      schoolVerified: zod.boolean(),
+      ownedTutorId: zod
+        .number()
+        .nullish()
+        .describe("If this user owns a tutor profile, its id."),
+    }),
+    zod.null(),
+  ]),
+});
+
+/**
+ * @summary End the current session
+ */
+export const LogoutResponse = zod.object({
+  ok: zod.boolean(),
+});
+
+/**
  * @summary Search tutors
  */
 export const listTutorsQuerySortDefault = `top_rated`;
@@ -156,7 +246,49 @@ export const GetTutorResponse = zod.object({
 });
 
 /**
- * @summary List reviews for a tutor
+ * @summary Record a contact / interest event for a tutor (auth required)
+ */
+export const ContactTutorParams = zod.object({
+  tutorId: zod.coerce.number(),
+});
+
+export const ContactTutorResponse = zod.object({
+  hasContacted: zod.boolean(),
+  contactedAt: zod.coerce.date().nullish(),
+  eligibleToReview: zod.boolean(),
+  cooldownDays: zod.number(),
+  cooldownRemainingMs: zod
+    .number()
+    .describe(
+      "Milliseconds until the user can post a review (0 if eligible now)",
+    ),
+  alreadyReviewed: zod.boolean(),
+  signedIn: zod.boolean(),
+});
+
+/**
+ * @summary Whether the current user has contacted this tutor (and review eligibility)
+ */
+export const GetContactStatusParams = zod.object({
+  tutorId: zod.coerce.number(),
+});
+
+export const GetContactStatusResponse = zod.object({
+  hasContacted: zod.boolean(),
+  contactedAt: zod.coerce.date().nullish(),
+  eligibleToReview: zod.boolean(),
+  cooldownDays: zod.number(),
+  cooldownRemainingMs: zod
+    .number()
+    .describe(
+      "Milliseconds until the user can post a review (0 if eligible now)",
+    ),
+  alreadyReviewed: zod.boolean(),
+  signedIn: zod.boolean(),
+});
+
+/**
+ * @summary List approved reviews for a tutor (with replies + trust badges)
  */
 export const ListTutorReviewsParams = zod.object({
   tutorId: zod.coerce.number(),
@@ -171,28 +303,104 @@ export const ListTutorReviewsResponseItem = zod.object({
   reviewerType: zod.enum(["student", "parent"]),
   rating: zod.number().min(1).max(listTutorReviewsResponseRatingMax),
   comment: zod.string(),
+  trustTier: zod
+    .enum(["anonymous", "phone", "booking", "id", "school"])
+    .describe(
+      "Tier of trust attached to a review's author.\nanonymous = no account; phone = phone-OTP-verified;\nbooking = phone-verified AND booked\/contacted this tutor;\nid = also DigiLocker\/Aadhaar-verified;\nschool = also vouched for by their registered school.\n",
+    ),
+  status: zod.enum(["approved", "pending", "rejected", "flagged"]),
   createdAt: zod.coerce.date(),
+  reply: zod.union([
+    zod.object({
+      body: zod.string(),
+      createdAt: zod.coerce.date(),
+    }),
+    zod.null(),
+  ]),
 });
 export const ListTutorReviewsResponse = zod.array(ListTutorReviewsResponseItem);
 
 /**
- * @summary Post a review for a tutor
+ * @summary Post a review for a tutor (auth + booking-cooldown required)
  */
 export const CreateTutorReviewParams = zod.object({
   tutorId: zod.coerce.number(),
 });
 
-export const createTutorReviewBodyReviewerNameMin = 2;
-
 export const createTutorReviewBodyRatingMax = 5;
 
-export const createTutorReviewBodyCommentMin = 4;
+export const createTutorReviewBodyCommentMin = 10;
 
 export const CreateTutorReviewBody = zod.object({
-  reviewerName: zod.string().min(createTutorReviewBodyReviewerNameMin),
   reviewerType: zod.enum(["student", "parent"]),
   rating: zod.number().min(1).max(createTutorReviewBodyRatingMax),
   comment: zod.string().min(createTutorReviewBodyCommentMin),
+});
+
+/**
+ * @summary Tutor's right-of-reply to a review on their own profile
+ */
+export const ReplyToReviewParams = zod.object({
+  reviewId: zod.coerce.number(),
+});
+
+export const replyToReviewBodyBodyMin = 4;
+export const replyToReviewBodyBodyMax = 2000;
+
+export const ReplyToReviewBody = zod.object({
+  body: zod
+    .string()
+    .min(replyToReviewBodyBodyMin)
+    .max(replyToReviewBodyBodyMax),
+});
+
+/**
+ * @summary Reviews queued for moderation (admin only)
+ */
+export const listReviewsForModerationQueryStatusDefault = `flagged`;
+
+export const ListReviewsForModerationQueryParams = zod.object({
+  status: zod
+    .enum(["pending", "flagged", "all"])
+    .default(listReviewsForModerationQueryStatusDefault),
+});
+
+export const ListReviewsForModerationResponseItem = zod.object({
+  id: zod.number(),
+  tutorId: zod.number(),
+  tutorName: zod.string(),
+  reviewerName: zod.string(),
+  reviewerType: zod.enum(["student", "parent"]),
+  rating: zod.number(),
+  comment: zod.string(),
+  trustTier: zod
+    .enum(["anonymous", "phone", "booking", "id", "school"])
+    .describe(
+      "Tier of trust attached to a review's author.\nanonymous = no account; phone = phone-OTP-verified;\nbooking = phone-verified AND booked\/contacted this tutor;\nid = also DigiLocker\/Aadhaar-verified;\nschool = also vouched for by their registered school.\n",
+    ),
+  status: zod.enum(["approved", "pending", "rejected", "flagged"]),
+  flaggedReason: zod.string().nullish(),
+  ipAddress: zod.string().nullish(),
+  createdAt: zod.coerce.date(),
+});
+export const ListReviewsForModerationResponse = zod.array(
+  ListReviewsForModerationResponseItem,
+);
+
+/**
+ * @summary Approve or reject a review (admin only)
+ */
+export const ModerateReviewParams = zod.object({
+  reviewId: zod.coerce.number(),
+});
+
+export const ModerateReviewBody = zod.object({
+  decision: zod.enum(["approve", "reject"]),
+  reason: zod.string().optional(),
+});
+
+export const ModerateReviewResponse = zod.object({
+  ok: zod.boolean(),
 });
 
 /**
@@ -246,7 +454,7 @@ export const ListFeaturedTutorsResponse = zod.array(
 );
 
 /**
- * @summary Most recent reviews across all tutors
+ * @summary Most recent verified reviews across all tutors
  */
 export const ListRecentReviewsResponseItem = zod.object({
   id: zod.number(),
@@ -257,6 +465,11 @@ export const ListRecentReviewsResponseItem = zod.object({
   reviewerType: zod.enum(["student", "parent"]),
   rating: zod.number(),
   comment: zod.string(),
+  trustTier: zod
+    .enum(["anonymous", "phone", "booking", "id", "school"])
+    .describe(
+      "Tier of trust attached to a review's author.\nanonymous = no account; phone = phone-OTP-verified;\nbooking = phone-verified AND booked\/contacted this tutor;\nid = also DigiLocker\/Aadhaar-verified;\nschool = also vouched for by their registered school.\n",
+    ),
   createdAt: zod.coerce.date(),
 });
 export const ListRecentReviewsResponse = zod.array(

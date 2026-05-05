@@ -1,15 +1,19 @@
 import { Router, type IRouter, type ErrorRequestHandler } from "express";
 import { ZodError } from "zod";
 import healthRouter from "./health";
+import authRouter from "./auth";
 import tutorsRouter from "./tutors";
 import reviewsRouter from "./reviews";
+import adminRouter from "./admin";
 import metaRouter from "./meta";
 
 const router: IRouter = Router();
 
 router.use(healthRouter);
+router.use(authRouter);
 router.use(tutorsRouter);
 router.use(reviewsRouter);
+router.use(adminRouter);
 router.use(metaRouter);
 
 const errorHandler: ErrorRequestHandler = (err, req, res, _next) => {

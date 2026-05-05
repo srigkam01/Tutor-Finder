@@ -17,17 +17,29 @@ import type {
 } from "@tanstack/react-query";
 
 import type {
+  ApiError,
   CityFacet,
+  ContactStatus,
   CreateReviewBody,
   CreateTutorBody,
+  CurrentUserResponse,
   HealthStatus,
+  ListReviewsForModerationParams,
   ListTutorsParams,
+  ModerationDecisionBody,
+  ModerationReview,
+  Ok,
   PlatformStats,
   RecentReview,
+  ReplyBody,
+  RequestOtpBody,
+  RequestOtpResponse,
   Review,
   SubjectFacet,
   Tutor,
   TutorSummary,
+  User,
+  VerifyOtpBody,
 } from "./api.schemas";
 
 import { customFetch } from "../custom-fetch";
@@ -113,6 +125,332 @@ export function useHealthCheck<
 
   return { ...query, queryKey: queryOptions.queryKey };
 }
+
+/**
+ * @summary Request a one-time-password to a phone number
+ */
+export const getRequestOtpUrl = () => {
+  return `/api/auth/request-otp`;
+};
+
+export const requestOtp = async (
+  requestOtpBody: RequestOtpBody,
+  options?: RequestInit,
+): Promise<RequestOtpResponse> => {
+  return customFetch<RequestOtpResponse>(getRequestOtpUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(requestOtpBody),
+  });
+};
+
+export const getRequestOtpMutationOptions = <
+  TError = ErrorType<ApiError>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof requestOtp>>,
+    TError,
+    { data: BodyType<RequestOtpBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof requestOtp>>,
+  TError,
+  { data: BodyType<RequestOtpBody> },
+  TContext
+> => {
+  const mutationKey = ["requestOtp"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof requestOtp>>,
+    { data: BodyType<RequestOtpBody> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return requestOtp(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type RequestOtpMutationResult = NonNullable<
+  Awaited<ReturnType<typeof requestOtp>>
+>;
+export type RequestOtpMutationBody = BodyType<RequestOtpBody>;
+export type RequestOtpMutationError = ErrorType<ApiError>;
+
+/**
+ * @summary Request a one-time-password to a phone number
+ */
+export const useRequestOtp = <
+  TError = ErrorType<ApiError>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof requestOtp>>,
+    TError,
+    { data: BodyType<RequestOtpBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof requestOtp>>,
+  TError,
+  { data: BodyType<RequestOtpBody> },
+  TContext
+> => {
+  return useMutation(getRequestOtpMutationOptions(options));
+};
+
+/**
+ * @summary Verify an OTP and start a session
+ */
+export const getVerifyOtpUrl = () => {
+  return `/api/auth/verify-otp`;
+};
+
+export const verifyOtp = async (
+  verifyOtpBody: VerifyOtpBody,
+  options?: RequestInit,
+): Promise<User> => {
+  return customFetch<User>(getVerifyOtpUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(verifyOtpBody),
+  });
+};
+
+export const getVerifyOtpMutationOptions = <
+  TError = ErrorType<ApiError>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof verifyOtp>>,
+    TError,
+    { data: BodyType<VerifyOtpBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof verifyOtp>>,
+  TError,
+  { data: BodyType<VerifyOtpBody> },
+  TContext
+> => {
+  const mutationKey = ["verifyOtp"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof verifyOtp>>,
+    { data: BodyType<VerifyOtpBody> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return verifyOtp(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type VerifyOtpMutationResult = NonNullable<
+  Awaited<ReturnType<typeof verifyOtp>>
+>;
+export type VerifyOtpMutationBody = BodyType<VerifyOtpBody>;
+export type VerifyOtpMutationError = ErrorType<ApiError>;
+
+/**
+ * @summary Verify an OTP and start a session
+ */
+export const useVerifyOtp = <
+  TError = ErrorType<ApiError>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof verifyOtp>>,
+    TError,
+    { data: BodyType<VerifyOtpBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof verifyOtp>>,
+  TError,
+  { data: BodyType<VerifyOtpBody> },
+  TContext
+> => {
+  return useMutation(getVerifyOtpMutationOptions(options));
+};
+
+/**
+ * @summary Return the currently signed-in user, or null
+ */
+export const getGetCurrentUserUrl = () => {
+  return `/api/auth/me`;
+};
+
+export const getCurrentUser = async (
+  options?: RequestInit,
+): Promise<CurrentUserResponse> => {
+  return customFetch<CurrentUserResponse>(getGetCurrentUserUrl(), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetCurrentUserQueryKey = () => {
+  return [`/api/auth/me`] as const;
+};
+
+export const getGetCurrentUserQueryOptions = <
+  TData = Awaited<ReturnType<typeof getCurrentUser>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof getCurrentUser>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetCurrentUserQueryKey();
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getCurrentUser>>> = ({
+    signal,
+  }) => getCurrentUser({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getCurrentUser>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetCurrentUserQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getCurrentUser>>
+>;
+export type GetCurrentUserQueryError = ErrorType<unknown>;
+
+/**
+ * @summary Return the currently signed-in user, or null
+ */
+
+export function useGetCurrentUser<
+  TData = Awaited<ReturnType<typeof getCurrentUser>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof getCurrentUser>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetCurrentUserQueryOptions(options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary End the current session
+ */
+export const getLogoutUrl = () => {
+  return `/api/auth/logout`;
+};
+
+export const logout = async (options?: RequestInit): Promise<Ok> => {
+  return customFetch<Ok>(getLogoutUrl(), {
+    ...options,
+    method: "POST",
+  });
+};
+
+export const getLogoutMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof logout>>,
+    TError,
+    void,
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof logout>>,
+  TError,
+  void,
+  TContext
+> => {
+  const mutationKey = ["logout"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof logout>>,
+    void
+  > = () => {
+    return logout(requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type LogoutMutationResult = NonNullable<
+  Awaited<ReturnType<typeof logout>>
+>;
+
+export type LogoutMutationError = ErrorType<unknown>;
+
+/**
+ * @summary End the current session
+ */
+export const useLogout = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof logout>>,
+    TError,
+    void,
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof logout>>,
+  TError,
+  void,
+  TContext
+> => {
+  return useMutation(getLogoutMutationOptions(options));
+};
 
 /**
  * @summary Search tutors
@@ -380,7 +718,179 @@ export function useGetTutor<
 }
 
 /**
- * @summary List reviews for a tutor
+ * @summary Record a contact / interest event for a tutor (auth required)
+ */
+export const getContactTutorUrl = (tutorId: number) => {
+  return `/api/tutors/${tutorId}/contact`;
+};
+
+export const contactTutor = async (
+  tutorId: number,
+  options?: RequestInit,
+): Promise<ContactStatus> => {
+  return customFetch<ContactStatus>(getContactTutorUrl(tutorId), {
+    ...options,
+    method: "POST",
+  });
+};
+
+export const getContactTutorMutationOptions = <
+  TError = ErrorType<ApiError>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof contactTutor>>,
+    TError,
+    { tutorId: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof contactTutor>>,
+  TError,
+  { tutorId: number },
+  TContext
+> => {
+  const mutationKey = ["contactTutor"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof contactTutor>>,
+    { tutorId: number }
+  > = (props) => {
+    const { tutorId } = props ?? {};
+
+    return contactTutor(tutorId, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type ContactTutorMutationResult = NonNullable<
+  Awaited<ReturnType<typeof contactTutor>>
+>;
+
+export type ContactTutorMutationError = ErrorType<ApiError>;
+
+/**
+ * @summary Record a contact / interest event for a tutor (auth required)
+ */
+export const useContactTutor = <
+  TError = ErrorType<ApiError>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof contactTutor>>,
+    TError,
+    { tutorId: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof contactTutor>>,
+  TError,
+  { tutorId: number },
+  TContext
+> => {
+  return useMutation(getContactTutorMutationOptions(options));
+};
+
+/**
+ * @summary Whether the current user has contacted this tutor (and review eligibility)
+ */
+export const getGetContactStatusUrl = (tutorId: number) => {
+  return `/api/tutors/${tutorId}/contact`;
+};
+
+export const getContactStatus = async (
+  tutorId: number,
+  options?: RequestInit,
+): Promise<ContactStatus> => {
+  return customFetch<ContactStatus>(getGetContactStatusUrl(tutorId), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetContactStatusQueryKey = (tutorId: number) => {
+  return [`/api/tutors/${tutorId}/contact`] as const;
+};
+
+export const getGetContactStatusQueryOptions = <
+  TData = Awaited<ReturnType<typeof getContactStatus>>,
+  TError = ErrorType<unknown>,
+>(
+  tutorId: number,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getContactStatus>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getGetContactStatusQueryKey(tutorId);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getContactStatus>>
+  > = ({ signal }) => getContactStatus(tutorId, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: !!tutorId,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof getContactStatus>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetContactStatusQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getContactStatus>>
+>;
+export type GetContactStatusQueryError = ErrorType<unknown>;
+
+/**
+ * @summary Whether the current user has contacted this tutor (and review eligibility)
+ */
+
+export function useGetContactStatus<
+  TData = Awaited<ReturnType<typeof getContactStatus>>,
+  TError = ErrorType<unknown>,
+>(
+  tutorId: number,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getContactStatus>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetContactStatusQueryOptions(tutorId, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary List approved reviews for a tutor (with replies + trust badges)
  */
 export const getListTutorReviewsUrl = (tutorId: number) => {
   return `/api/tutors/${tutorId}/reviews`;
@@ -441,7 +951,7 @@ export type ListTutorReviewsQueryResult = NonNullable<
 export type ListTutorReviewsQueryError = ErrorType<unknown>;
 
 /**
- * @summary List reviews for a tutor
+ * @summary List approved reviews for a tutor (with replies + trust badges)
  */
 
 export function useListTutorReviews<
@@ -468,7 +978,7 @@ export function useListTutorReviews<
 }
 
 /**
- * @summary Post a review for a tutor
+ * @summary Post a review for a tutor (auth + booking-cooldown required)
  */
 export const getCreateTutorReviewUrl = (tutorId: number) => {
   return `/api/tutors/${tutorId}/reviews`;
@@ -488,7 +998,7 @@ export const createTutorReview = async (
 };
 
 export const getCreateTutorReviewMutationOptions = <
-  TError = ErrorType<unknown>,
+  TError = ErrorType<ApiError>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -529,13 +1039,13 @@ export type CreateTutorReviewMutationResult = NonNullable<
   Awaited<ReturnType<typeof createTutorReview>>
 >;
 export type CreateTutorReviewMutationBody = BodyType<CreateReviewBody>;
-export type CreateTutorReviewMutationError = ErrorType<unknown>;
+export type CreateTutorReviewMutationError = ErrorType<ApiError>;
 
 /**
- * @summary Post a review for a tutor
+ * @summary Post a review for a tutor (auth + booking-cooldown required)
  */
 export const useCreateTutorReview = <
-  TError = ErrorType<unknown>,
+  TError = ErrorType<ApiError>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -552,6 +1062,283 @@ export const useCreateTutorReview = <
   TContext
 > => {
   return useMutation(getCreateTutorReviewMutationOptions(options));
+};
+
+/**
+ * @summary Tutor's right-of-reply to a review on their own profile
+ */
+export const getReplyToReviewUrl = (reviewId: number) => {
+  return `/api/reviews/${reviewId}/reply`;
+};
+
+export const replyToReview = async (
+  reviewId: number,
+  replyBody: ReplyBody,
+  options?: RequestInit,
+): Promise<Review> => {
+  return customFetch<Review>(getReplyToReviewUrl(reviewId), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(replyBody),
+  });
+};
+
+export const getReplyToReviewMutationOptions = <
+  TError = ErrorType<ApiError>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof replyToReview>>,
+    TError,
+    { reviewId: number; data: BodyType<ReplyBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof replyToReview>>,
+  TError,
+  { reviewId: number; data: BodyType<ReplyBody> },
+  TContext
+> => {
+  const mutationKey = ["replyToReview"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof replyToReview>>,
+    { reviewId: number; data: BodyType<ReplyBody> }
+  > = (props) => {
+    const { reviewId, data } = props ?? {};
+
+    return replyToReview(reviewId, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type ReplyToReviewMutationResult = NonNullable<
+  Awaited<ReturnType<typeof replyToReview>>
+>;
+export type ReplyToReviewMutationBody = BodyType<ReplyBody>;
+export type ReplyToReviewMutationError = ErrorType<ApiError>;
+
+/**
+ * @summary Tutor's right-of-reply to a review on their own profile
+ */
+export const useReplyToReview = <
+  TError = ErrorType<ApiError>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof replyToReview>>,
+    TError,
+    { reviewId: number; data: BodyType<ReplyBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof replyToReview>>,
+  TError,
+  { reviewId: number; data: BodyType<ReplyBody> },
+  TContext
+> => {
+  return useMutation(getReplyToReviewMutationOptions(options));
+};
+
+/**
+ * @summary Reviews queued for moderation (admin only)
+ */
+export const getListReviewsForModerationUrl = (
+  params?: ListReviewsForModerationParams,
+) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : value.toString());
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/admin/reviews?${stringifiedParams}`
+    : `/api/admin/reviews`;
+};
+
+export const listReviewsForModeration = async (
+  params?: ListReviewsForModerationParams,
+  options?: RequestInit,
+): Promise<ModerationReview[]> => {
+  return customFetch<ModerationReview[]>(
+    getListReviewsForModerationUrl(params),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export const getListReviewsForModerationQueryKey = (
+  params?: ListReviewsForModerationParams,
+) => {
+  return [`/api/admin/reviews`, ...(params ? [params] : [])] as const;
+};
+
+export const getListReviewsForModerationQueryOptions = <
+  TData = Awaited<ReturnType<typeof listReviewsForModeration>>,
+  TError = ErrorType<ApiError>,
+>(
+  params?: ListReviewsForModerationParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof listReviewsForModeration>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getListReviewsForModerationQueryKey(params);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof listReviewsForModeration>>
+  > = ({ signal }) =>
+    listReviewsForModeration(params, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof listReviewsForModeration>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type ListReviewsForModerationQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listReviewsForModeration>>
+>;
+export type ListReviewsForModerationQueryError = ErrorType<ApiError>;
+
+/**
+ * @summary Reviews queued for moderation (admin only)
+ */
+
+export function useListReviewsForModeration<
+  TData = Awaited<ReturnType<typeof listReviewsForModeration>>,
+  TError = ErrorType<ApiError>,
+>(
+  params?: ListReviewsForModerationParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof listReviewsForModeration>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getListReviewsForModerationQueryOptions(params, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Approve or reject a review (admin only)
+ */
+export const getModerateReviewUrl = (reviewId: number) => {
+  return `/api/admin/reviews/${reviewId}/decide`;
+};
+
+export const moderateReview = async (
+  reviewId: number,
+  moderationDecisionBody: ModerationDecisionBody,
+  options?: RequestInit,
+): Promise<Ok> => {
+  return customFetch<Ok>(getModerateReviewUrl(reviewId), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(moderationDecisionBody),
+  });
+};
+
+export const getModerateReviewMutationOptions = <
+  TError = ErrorType<ApiError>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof moderateReview>>,
+    TError,
+    { reviewId: number; data: BodyType<ModerationDecisionBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof moderateReview>>,
+  TError,
+  { reviewId: number; data: BodyType<ModerationDecisionBody> },
+  TContext
+> => {
+  const mutationKey = ["moderateReview"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof moderateReview>>,
+    { reviewId: number; data: BodyType<ModerationDecisionBody> }
+  > = (props) => {
+    const { reviewId, data } = props ?? {};
+
+    return moderateReview(reviewId, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type ModerateReviewMutationResult = NonNullable<
+  Awaited<ReturnType<typeof moderateReview>>
+>;
+export type ModerateReviewMutationBody = BodyType<ModerationDecisionBody>;
+export type ModerateReviewMutationError = ErrorType<ApiError>;
+
+/**
+ * @summary Approve or reject a review (admin only)
+ */
+export const useModerateReview = <
+  TError = ErrorType<ApiError>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof moderateReview>>,
+    TError,
+    { reviewId: number; data: BodyType<ModerationDecisionBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof moderateReview>>,
+  TError,
+  { reviewId: number; data: BodyType<ModerationDecisionBody> },
+  TContext
+> => {
+  return useMutation(getModerateReviewMutationOptions(options));
 };
 
 /**
@@ -855,7 +1642,7 @@ export function useListFeaturedTutors<
 }
 
 /**
- * @summary Most recent reviews across all tutors
+ * @summary Most recent verified reviews across all tutors
  */
 export const getListRecentReviewsUrl = () => {
   return `/api/meta/recent-reviews`;
@@ -906,7 +1693,7 @@ export type ListRecentReviewsQueryResult = NonNullable<
 export type ListRecentReviewsQueryError = ErrorType<unknown>;
 
 /**
- * @summary Most recent reviews across all tutors
+ * @summary Most recent verified reviews across all tutors
  */
 
 export function useListRecentReviews<

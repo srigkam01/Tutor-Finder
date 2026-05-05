@@ -6,6 +6,7 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { ReviewerType } from "./reviewerType";
+import type { TrustTier } from "./trustTier";
 
 export interface RecentReview {
   id: number;
@@ -16,5 +17,6 @@ export interface RecentReview {
   reviewerType: ReviewerType;
   rating: number;
   comment: string;
+  trustTier: TrustTier;
   createdAt: Date;
 }

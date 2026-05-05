@@ -6,6 +6,9 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { ReviewerType } from "./reviewerType";
+import type { ReviewReply } from "./reviewReply";
+import type { ReviewStatus } from "./reviewStatus";
+import type { TrustTier } from "./trustTier";
 
 export interface Review {
   id: number;
@@ -18,5 +21,8 @@ export interface Review {
    */
   rating: number;
   comment: string;
+  trustTier: TrustTier;
+  status: ReviewStatus;
   createdAt: Date;
+  reply: ReviewReply | null;
 }

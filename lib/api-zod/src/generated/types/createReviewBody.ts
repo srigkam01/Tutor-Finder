@@ -8,14 +8,12 @@
 import type { ReviewerType } from "./reviewerType";
 
 export interface CreateReviewBody {
-  /** @minLength 2 */
-  reviewerName: string;
   reviewerType: ReviewerType;
   /**
    * @minimum 1
    * @maximum 5
    */
   rating: number;
-  /** @minLength 4 */
+  /** @minLength 10 */
   comment: string;
 }

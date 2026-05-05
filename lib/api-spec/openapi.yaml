@@ -16,6 +16,12 @@ tags:
     description: Reviews from students and parents
   - name: meta
     description: Filter metadata, dashboards, and aggregates
+  - name: auth
+    description: Phone-OTP authentication
+  - name: contacts
+    description: Tutor contact / interest events (gates eligibility to review)
+  - name: admin
+    description: Admin moderation surface
 paths:
   /healthz:
     get:
@@ -29,6 +35,74 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+
+  /auth/request-otp:
+    post:
+      operationId: requestOtp
+      tags: [auth]
+      summary: Request a one-time-password to a phone number
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RequestOtpBody" }
+      responses:
+        "200":
+          description: OTP sent
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RequestOtpResponse" }
+        "429":
+          description: Too many requests
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ApiError" }
+
+  /auth/verify-otp:
+    post:
+      operationId: verifyOtp
+      tags: [auth]
+      summary: Verify an OTP and start a session
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/VerifyOtpBody" }
+      responses:
+        "200":
+          description: Session created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/User" }
+        "401":
+          description: Invalid or expired OTP
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ApiError" }
+
+  /auth/me:
+    get:
+      operationId: getCurrentUser
+      tags: [auth]
+      summary: Return the currently signed-in user, or null
+      responses:
+        "200":
+          description: Current user (or null)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CurrentUserResponse" }
+
+  /auth/logout:
+    post:
+      operationId: logout
+      tags: [auth]
+      summary: End the current session
+      responses:
+        "200":
+          description: Logged out
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Ok" }
 
   /tutors:
     get:
@@ -103,11 +177,48 @@ paths:
         "404":
           description: Not found
 
+  /tutors/{tutorId}/contact:
+    post:
+      operationId: contactTutor
+      tags: [contacts]
+      summary: Record a contact / interest event for a tutor (auth required)
+      parameters:
+        - in: path
+          name: tutorId
+          required: true
+          schema: { type: integer }
+      responses:
+        "200":
+          description: Contact recorded
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ContactStatus" }
+        "401":
+          description: Not signed in
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ApiError" }
+    get:
+      operationId: getContactStatus
+      tags: [contacts]
+      summary: Whether the current user has contacted this tutor (and review eligibility)
+      parameters:
+        - in: path
+          name: tutorId
+          required: true
+          schema: { type: integer }
+      responses:
+        "200":
+          description: Eligibility info
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ContactStatus" }
+
   /tutors/{tutorId}/reviews:
     get:
       operationId: listTutorReviews
       tags: [reviews]
-      summary: List reviews for a tutor
+      summary: List approved reviews for a tutor (with replies + trust badges)
       parameters:
         - in: path
           name: tutorId
@@ -124,7 +235,7 @@ paths:
     post:
       operationId: createTutorReview
       tags: [reviews]
-      summary: Post a review for a tutor
+      summary: Post a review for a tutor (auth + booking-cooldown required)
       parameters:
         - in: path
           name: tutorId
@@ -141,6 +252,101 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Review" }
+        "401":
+          description: Not signed in
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ApiError" }
+        "403":
+          description: Not eligible (no contact / cooldown not elapsed / already reviewed)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ApiError" }
+
+  /reviews/{reviewId}/reply:
+    post:
+      operationId: replyToReview
+      tags: [reviews]
+      summary: Tutor's right-of-reply to a review on their own profile
+      parameters:
+        - in: path
+          name: reviewId
+          required: true
+          schema: { type: integer }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ReplyBody" }
+      responses:
+        "201":
+          description: Reply posted
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Review" }
+        "401":
+          description: Not signed in
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ApiError" }
+        "403":
+          description: Not the owner of this tutor profile
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ApiError" }
+
+  /admin/reviews:
+    get:
+      operationId: listReviewsForModeration
+      tags: [admin]
+      summary: Reviews queued for moderation (admin only)
+      parameters:
+        - in: query
+          name: status
+          schema:
+            type: string
+            enum: [pending, flagged, all]
+            default: flagged
+      responses:
+        "200":
+          description: Reviews
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/ModerationReview" }
+        "403":
+          description: Not an admin
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ApiError" }
+
+  /admin/reviews/{reviewId}/decide:
+    post:
+      operationId: moderateReview
+      tags: [admin]
+      summary: Approve or reject a review (admin only)
+      parameters:
+        - in: path
+          name: reviewId
+          required: true
+          schema: { type: integer }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ModerationDecisionBody" }
+      responses:
+        "200":
+          description: Decision recorded
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Ok" }
+        "403":
+          description: Not an admin
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ApiError" }
 
   /meta/subjects:
     get:
@@ -200,7 +406,7 @@ paths:
     get:
       operationId: listRecentReviews
       tags: [meta]
-      summary: Most recent reviews across all tutors
+      summary: Most recent verified reviews across all tutors
       responses:
         "200":
           description: Recent reviews
@@ -218,6 +424,19 @@ components:
         status: { type: string }
       required: [status]
 
+    Ok:
+      type: object
+      properties:
+        ok: { type: boolean }
+      required: [ok]
+
+    ApiError:
+      type: object
+      properties:
+        error: { type: string }
+        code: { type: string }
+      required: [error]
+
     LessonType:
       type: string
       enum: [one_to_one, home, online]
@@ -225,6 +444,24 @@ components:
     ReviewerType:
       type: string
       enum: [student, parent]
+
+    UserRole:
+      type: string
+      enum: [student, parent, tutor, admin]
+
+    TrustTier:
+      type: string
+      description: |
+        Tier of trust attached to a review's author.
+        anonymous = no account; phone = phone-OTP-verified;
+        booking = phone-verified AND booked/contacted this tutor;
+        id = also DigiLocker/Aadhaar-verified;
+        school = also vouched for by their registered school.
+      enum: [anonymous, phone, booking, id, school]
+
+    ReviewStatus:
+      type: string
+      enum: [approved, pending, rejected, flagged]
 
     DayOfWeek:
       type: string
@@ -244,6 +481,74 @@ components:
         startTime: { type: string, description: "HH:mm 24h" }
         endTime: { type: string, description: "HH:mm 24h" }
       required: [day, startTime, endTime]
+
+    User:
+      type: object
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        phone: { type: string }
+        role: { $ref: "#/components/schemas/UserRole" }
+        email: { type: string, nullable: true }
+        phoneVerified: { type: boolean }
+        idVerified: { type: boolean }
+        schoolVerified: { type: boolean }
+        ownedTutorId:
+          type: integer
+          nullable: true
+          description: If this user owns a tutor profile, its id.
+      required:
+        - id
+        - name
+        - phone
+        - role
+        - phoneVerified
+        - idVerified
+        - schoolVerified
+
+    CurrentUserResponse:
+      type: object
+      properties:
+        user:
+          oneOf:
+            - { $ref: "#/components/schemas/User" }
+            - { type: "null" }
+      required: [user]
+
+    RequestOtpBody:
+      type: object
+      properties:
+        phone:
+          type: string
+          minLength: 6
+          description: E.164 or Indian 10-digit phone number
+      required: [phone]
+
+    RequestOtpResponse:
+      type: object
+      properties:
+        ok: { type: boolean }
+        devCode:
+          type: string
+          nullable: true
+          description: |
+            DEV ONLY — when the server runs in development mode it returns the
+            generated OTP here so the UI can auto-fill it for testing. NEVER
+            present in production responses.
+      required: [ok]
+
+    VerifyOtpBody:
+      type: object
+      properties:
+        phone: { type: string, minLength: 6 }
+        code: { type: string, minLength: 4, maxLength: 8 }
+        name:
+          type: string
+          minLength: 2
+          description: Required only on first sign-in (when the account is being created).
+        role:
+          $ref: "#/components/schemas/UserRole"
+      required: [phone, code]
 
     TutorSummary:
       type: object
@@ -366,6 +671,26 @@ components:
         - subjects
         - availability
 
+    ContactStatus:
+      type: object
+      properties:
+        hasContacted: { type: boolean }
+        contactedAt: { type: string, format: date-time, nullable: true }
+        eligibleToReview: { type: boolean }
+        cooldownDays: { type: integer }
+        cooldownRemainingMs:
+          type: integer
+          description: Milliseconds until the user can post a review (0 if eligible now)
+        alreadyReviewed: { type: boolean }
+        signedIn: { type: boolean }
+      required:
+        - hasContacted
+        - eligibleToReview
+        - cooldownDays
+        - cooldownRemainingMs
+        - alreadyReviewed
+        - signedIn
+
     Review:
       type: object
       properties:
@@ -375,7 +700,13 @@ components:
         reviewerType: { $ref: "#/components/schemas/ReviewerType" }
         rating: { type: integer, minimum: 1, maximum: 5 }
         comment: { type: string }
+        trustTier: { $ref: "#/components/schemas/TrustTier" }
+        status: { $ref: "#/components/schemas/ReviewStatus" }
         createdAt: { type: string, format: date-time }
+        reply:
+          oneOf:
+            - { $ref: "#/components/schemas/ReviewReply" }
+            - { type: "null" }
       required:
         - id
         - tutorId
@@ -383,16 +714,67 @@ components:
         - reviewerType
         - rating
         - comment
+        - trustTier
+        - status
         - createdAt
+        - reply
+
+    ReviewReply:
+      type: object
+      properties:
+        body: { type: string }
+        createdAt: { type: string, format: date-time }
+      required: [body, createdAt]
 
     CreateReviewBody:
       type: object
       properties:
-        reviewerName: { type: string, minLength: 2 }
         reviewerType: { $ref: "#/components/schemas/ReviewerType" }
         rating: { type: integer, minimum: 1, maximum: 5 }
-        comment: { type: string, minLength: 4 }
-      required: [reviewerName, reviewerType, rating, comment]
+        comment: { type: string, minLength: 10 }
+      required: [reviewerType, rating, comment]
+
+    ReplyBody:
+      type: object
+      properties:
+        body: { type: string, minLength: 4, maxLength: 2000 }
+      required: [body]
+
+    ModerationReview:
+      type: object
+      properties:
+        id: { type: integer }
+        tutorId: { type: integer }
+        tutorName: { type: string }
+        reviewerName: { type: string }
+        reviewerType: { $ref: "#/components/schemas/ReviewerType" }
+        rating: { type: integer }
+        comment: { type: string }
+        trustTier: { $ref: "#/components/schemas/TrustTier" }
+        status: { $ref: "#/components/schemas/ReviewStatus" }
+        flaggedReason: { type: string, nullable: true }
+        ipAddress: { type: string, nullable: true }
+        createdAt: { type: string, format: date-time }
+      required:
+        - id
+        - tutorId
+        - tutorName
+        - reviewerName
+        - reviewerType
+        - rating
+        - comment
+        - trustTier
+        - status
+        - createdAt
+
+    ModerationDecisionBody:
+      type: object
+      properties:
+        decision:
+          type: string
+          enum: [approve, reject]
+        reason: { type: string }
+      required: [decision]
 
     SubjectFacet:
       type: object
@@ -429,6 +811,7 @@ components:
         reviewerType: { $ref: "#/components/schemas/ReviewerType" }
         rating: { type: integer }
         comment: { type: string }
+        trustTier: { $ref: "#/components/schemas/TrustTier" }
         createdAt: { type: string, format: date-time }
       required:
         - id
@@ -439,4 +822,5 @@ components:
         - reviewerType
         - rating
         - comment
+        - trustTier
         - createdAt

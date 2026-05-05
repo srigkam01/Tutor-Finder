@@ -1,11 +1,12 @@
 import { Router, type IRouter } from "express";
-import { desc, inArray, sql } from "drizzle-orm";
+import { and, desc, inArray, sql } from "drizzle-orm";
 import {
   db,
   tutorsTable,
   tutorSubjectsTable,
   reviewsTable,
 } from "@workspace/db";
+import { verifiedApprovedPredicate } from "../lib/trust";
 
 const router: IRouter = Router();
 
@@ -47,12 +48,14 @@ router.get("/meta/stats", async (_req, res) => {
   const [cityCountRow] = await db
     .select({ c: sql<string>`COUNT(DISTINCT ${tutorsTable.city})` })
     .from(tutorsTable);
+  // Verified-only count + average for the public stats
   const [reviewCountRow] = await db
     .select({
       c: sql<string>`COUNT(*)`,
       avg: sql<string>`COALESCE(AVG(${reviewsTable.rating}), 0)`,
     })
-    .from(reviewsTable);
+    .from(reviewsTable)
+    .where(verifiedApprovedPredicate());
 
   res.json({
     tutorCount: Number(tutorCountRow?.c ?? 0),
@@ -64,7 +67,6 @@ router.get("/meta/stats", async (_req, res) => {
 });
 
 router.get("/meta/featured-tutors", async (_req, res) => {
-  // Top rated, then most reviewed, limit 6
   const rows = await db
     .select({
       id: tutorsTable.id,
@@ -103,7 +105,7 @@ router.get("/meta/featured-tutors", async (_req, res) => {
       count: sql<string>`COUNT(*)`,
     })
     .from(reviewsTable)
-    .where(inArray(reviewsTable.tutorId, ids))
+    .where(and(inArray(reviewsTable.tutorId, ids), verifiedApprovedPredicate()))
     .groupBy(reviewsTable.tutorId);
   const byId = new Map<number, { avg: number; count: number }>();
   for (const r of ratings) {
@@ -134,6 +136,7 @@ router.get("/meta/featured-tutors", async (_req, res) => {
 });
 
 router.get("/meta/recent-reviews", async (_req, res) => {
+  // Verified-and-approved only on the public homepage feed
   const rows = await db
     .select({
       id: reviewsTable.id,
@@ -142,12 +145,14 @@ router.get("/meta/recent-reviews", async (_req, res) => {
       reviewerType: reviewsTable.reviewerType,
       rating: reviewsTable.rating,
       comment: reviewsTable.comment,
+      trustTier: reviewsTable.trustTier,
       createdAt: reviewsTable.createdAt,
       tutorName: tutorsTable.name,
       tutorPhotoUrl: tutorsTable.photoUrl,
     })
     .from(reviewsTable)
     .innerJoin(tutorsTable, sql`${tutorsTable.id} = ${reviewsTable.tutorId}`)
+    .where(verifiedApprovedPredicate())
     .orderBy(desc(reviewsTable.createdAt))
     .limit(8);
 
@@ -161,6 +166,7 @@ router.get("/meta/recent-reviews", async (_req, res) => {
       reviewerType: r.reviewerType,
       rating: r.rating,
       comment: r.comment,
+      trustTier: r.trustTier,
       createdAt: r.createdAt.toISOString(),
     })),
   );
