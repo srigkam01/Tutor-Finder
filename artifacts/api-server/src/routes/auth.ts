@@ -1,7 +1,11 @@
 import { Router, type IRouter } from "express";
 import { eq } from "drizzle-orm";
 import { db, usersTable } from "@workspace/db";
-import { RequestOtpBody, VerifyOtpBody } from "@workspace/api-zod";
+import {
+  RequestOtpBody,
+  VerifyOtpBody,
+  CompleteDigilockerBody,
+} from "@workspace/api-zod";
 import { requestOtp, verifyOtp } from "../lib/otp";
 import {
   clientIp,
@@ -10,8 +14,30 @@ import {
   destroySession,
   loadSessionUser,
 } from "../lib/session";
+import { requireAuth } from "../middlewares/auth";
 
 const router: IRouter = Router();
+
+/**
+ * DigiLocker is a Government-of-India e-KYC provider. To wire up production:
+ *  1. Register at https://partners.digitallocker.gov.in/, get a CLIENT_ID + CLIENT_SECRET.
+ *  2. Set DIGILOCKER_CLIENT_ID and DIGILOCKER_CLIENT_SECRET as env secrets.
+ *  3. /digilocker/start should construct the OAuth-2 authorize URL with PKCE
+ *     and return the redirect URL + state.
+ *  4. /digilocker/callback should exchange the auth code → access token,
+ *     fetch e-Aadhaar via the issued-documents API, then mark
+ *     usersTable.idVerifiedAt and insert a tutorVerificationsTable row of
+ *     kind='identity' provider='digilocker'.
+ *
+ * Until then both endpoints return 503 with code=DIGILOCKER_NOT_CONFIGURED so
+ * the frontend can render a "Coming soon — admin will manually verify" hint.
+ */
+function digilockerConfigured(): boolean {
+  return (
+    !!process.env["DIGILOCKER_CLIENT_ID"] &&
+    !!process.env["DIGILOCKER_CLIENT_SECRET"]
+  );
+}
 
 function normalizePhone(raw: string): string {
   // Strip everything except digits and a leading +.
@@ -118,5 +144,41 @@ router.post("/auth/logout", async (req, res) => {
   await destroySession(req, res);
   res.json({ ok: true });
 });
+
+router.post("/auth/digilocker/start", requireAuth, async (_req, res) => {
+  if (!digilockerConfigured()) {
+    res.status(503).json({
+      error:
+        "DigiLocker integration is not yet configured in this environment. An admin will verify your identity manually for now.",
+      code: "DIGILOCKER_NOT_CONFIGURED",
+    });
+    return;
+  }
+  // TODO production: build authorize URL with PKCE + nonce + state.
+  res.status(503).json({
+    error: "DigiLocker production wire-up pending",
+    code: "DIGILOCKER_NOT_CONFIGURED",
+  });
+});
+
+router.post("/auth/digilocker/callback", requireAuth, async (req, res) => {
+  // Validate the body even in stub mode so the contract stays honest.
+  CompleteDigilockerBody.parse(req.body);
+  if (!digilockerConfigured()) {
+    res.status(503).json({
+      error: "DigiLocker integration is not yet configured in this environment",
+      code: "DIGILOCKER_NOT_CONFIGURED",
+    });
+    return;
+  }
+  // TODO production: exchange code → token → e-Aadhaar; mark idVerifiedAt.
+  res.status(503).json({
+    error: "DigiLocker production wire-up pending",
+    code: "DIGILOCKER_NOT_CONFIGURED",
+  });
+});
+
+// Silence "unused" lint for loadSessionUser in stub mode.
+void loadSessionUser;
 
 export default router;

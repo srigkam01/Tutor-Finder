@@ -8,6 +8,7 @@
 import type { AvailabilityEntry } from "./availabilityEntry";
 import type { LessonType } from "./lessonType";
 import type { SubjectEntry } from "./subjectEntry";
+import type { TutorVerificationStatus } from "./tutorVerificationStatus";
 
 export interface Tutor {
   id: number;
@@ -27,5 +28,7 @@ export interface Tutor {
   availability: AvailabilityEntry[];
   averageRating: number;
   reviewCount: number;
+  verificationStatus: TutorVerificationStatus;
+  verifiedAt?: Date | null;
   createdAt: Date;
 }

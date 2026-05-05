@@ -105,6 +105,76 @@ export const LogoutResponse = zod.object({
 });
 
 /**
+ * @summary Return the signed-in user's own tutor profile (incl. unverified) +
+all of their submitted verification documents. 404 if the signed-in
+user does not own a tutor profile.
+
+ */
+export const GetMyTutorResponse = zod.object({
+  tutor: zod.object({
+    id: zod.number(),
+    name: zod.string(),
+    email: zod.string(),
+    phone: zod.string(),
+    headline: zod.string(),
+    bio: zod.string(),
+    city: zod.string(),
+    area: zod.string(),
+    hourlyRate: zod.number(),
+    photoUrl: zod.string(),
+    experienceYears: zod.number(),
+    qualifications: zod.string(),
+    lessonTypes: zod.array(zod.enum(["one_to_one", "home", "online"])),
+    subjects: zod.array(
+      zod.object({
+        subject: zod.string(),
+        level: zod.string().describe("e.g. Primary, Secondary, College"),
+      }),
+    ),
+    availability: zod.array(
+      zod.object({
+        day: zod.enum([
+          "monday",
+          "tuesday",
+          "wednesday",
+          "thursday",
+          "friday",
+          "saturday",
+          "sunday",
+        ]),
+        startTime: zod.string().describe("HH:mm 24h"),
+        endTime: zod.string().describe("HH:mm 24h"),
+      }),
+    ),
+    averageRating: zod.number(),
+    reviewCount: zod.number(),
+    verificationStatus: zod.enum([
+      "pending",
+      "verified",
+      "rejected",
+      "suspended",
+    ]),
+    verifiedAt: zod.union([zod.coerce.date(), zod.null()]).optional(),
+    createdAt: zod.coerce.date(),
+  }),
+  verifications: zod.array(
+    zod.object({
+      id: zod.number(),
+      tutorId: zod.number(),
+      kind: zod.enum(["degree", "identity"]),
+      provider: zod.enum(["upload", "digilocker", "manual"]),
+      objectPath: zod.union([zod.string(), zod.null()]),
+      fileName: zod.union([zod.string(), zod.null()]),
+      note: zod.union([zod.string(), zod.null()]),
+      status: zod.enum(["pending", "approved", "rejected"]),
+      decisionNote: zod.union([zod.string(), zod.null()]),
+      reviewedAt: zod.union([zod.coerce.date(), zod.null()]),
+      createdAt: zod.coerce.date(),
+    }),
+  ),
+});
+
+/**
  * @summary Search tutors
  */
 export const listTutorsQuerySortDefault = `top_rated`;
@@ -140,8 +210,13 @@ export const ListTutorsResponseItem = zod.object({
 export const ListTutorsResponse = zod.array(ListTutorsResponseItem);
 
 /**
- * @summary Register a tutor
+ * @summary Register a tutor. Phase-2: requires sign-in AND a valid, unredeemed
+invite token (single-use). Owner is bound to the signed-in user from
+the session — owner_user_id can NOT be supplied in the body.
+
  */
+export const createTutorBodyInviteTokenMin = 16;
+
 export const createTutorBodyNameMin = 2;
 
 export const createTutorBodyPhoneMin = 5;
@@ -159,6 +234,12 @@ export const createTutorBodyExperienceYearsMin = 0;
 export const createTutorBodyQualificationsMin = 2;
 
 export const CreateTutorBody = zod.object({
+  inviteToken: zod
+    .string()
+    .min(createTutorBodyInviteTokenMin)
+    .describe(
+      'Single-use, admin-issued onboarding token. Required. The owner of\nthe new tutor profile is taken from the signed-in session, NOT from\nthe body — this prevents one user from creating profiles \"for\"\nanother.\n',
+    ),
   name: zod.string().min(createTutorBodyNameMin),
   email: zod.string().email(),
   phone: zod.string().min(createTutorBodyPhoneMin),
@@ -242,6 +323,13 @@ export const GetTutorResponse = zod.object({
   ),
   averageRating: zod.number(),
   reviewCount: zod.number(),
+  verificationStatus: zod.enum([
+    "pending",
+    "verified",
+    "rejected",
+    "suspended",
+  ]),
+  verifiedAt: zod.union([zod.coerce.date(), zod.null()]).optional(),
   createdAt: zod.coerce.date(),
 });
 
@@ -352,6 +440,251 @@ export const ReplyToReviewBody = zod.object({
     .string()
     .min(replyToReviewBodyBodyMin)
     .max(replyToReviewBodyBodyMax),
+});
+
+/**
+ * @summary List all invites (admin only)
+ */
+export const ListInvitesResponseItem = zod
+  .object({
+    id: zod.number(),
+    createdBy: zod.number(),
+    notes: zod.union([zod.string(), zod.null()]),
+    intendedFor: zod.union([zod.string(), zod.null()]),
+    expiresAt: zod.coerce.date(),
+    redeemedBy: zod.union([zod.number(), zod.null()]),
+    redeemedAt: zod.union([zod.coerce.date(), zod.null()]),
+    redeemedTutorId: zod.union([zod.number(), zod.null()]),
+    revokedAt: zod.union([zod.coerce.date(), zod.null()]),
+    createdAt: zod.coerce.date(),
+    status: zod
+      .enum(["active", "redeemed", "revoked", "expired"])
+      .describe("Computed status for the admin UI."),
+  })
+  .describe("Admin view of an invite (token NEVER included after creation).");
+export const ListInvitesResponse = zod.array(ListInvitesResponseItem);
+
+/**
+ * @summary Create a new tutor invite token (admin only)
+ */
+export const createInviteBodyNotesMax = 500;
+
+export const createInviteBodyIntendedForMax = 200;
+
+export const createInviteBodyTtlDaysDefault = 14;
+export const createInviteBodyTtlDaysMax = 365;
+
+export const CreateInviteBody = zod.object({
+  notes: zod.string().max(createInviteBodyNotesMax).optional(),
+  intendedFor: zod
+    .string()
+    .max(createInviteBodyIntendedForMax)
+    .optional()
+    .describe("Phone or email of the intended recipient (display-only)."),
+  ttlDays: zod
+    .number()
+    .min(1)
+    .max(createInviteBodyTtlDaysMax)
+    .default(createInviteBodyTtlDaysDefault),
+});
+
+/**
+ * @summary Revoke an unredeemed invite (admin only)
+ */
+export const RevokeInviteParams = zod.object({
+  inviteId: zod.coerce.number(),
+});
+
+export const RevokeInviteResponse = zod.object({
+  ok: zod.boolean(),
+});
+
+/**
+ * @summary Public lookup of an invite by its token. Returns minimal info (validity,
+expiry, intended-recipient hint) so the /register page can confirm the
+token before asking the user to sign in. Never returns the token itself.
+
+ */
+export const LookupInviteParams = zod.object({
+  token: zod.coerce.string(),
+});
+
+export const LookupInviteResponse = zod
+  .object({
+    valid: zod.boolean(),
+    expiresAt: zod.coerce.date(),
+    intendedFor: zod.union([zod.string(), zod.null()]),
+  })
+  .describe(
+    "Minimal public info to show on the \/register landing — confirms a token\nis real and usable without leaking admin metadata.\n",
+  );
+
+/**
+ * @summary Tutor (the owner) submits a verification document — degree certificate
+upload (provider="upload" + objectPath) or DigiLocker stub. Queued for
+admin moderation; status starts as "pending".
+
+ */
+export const SubmitTutorVerificationParams = zod.object({
+  tutorId: zod.coerce.number(),
+});
+
+export const submitTutorVerificationBodyNoteMax = 1000;
+
+export const SubmitTutorVerificationBody = zod.object({
+  kind: zod.enum(["degree", "identity"]),
+  provider: zod.enum(["upload", "digilocker", "manual"]),
+  objectPath: zod
+    .string()
+    .optional()
+    .describe(
+      'Object-storage path returned by POST \/storage\/uploads\/request-url\n(e.g. \"\/objects\/uploads\/<uuid>\"). Required when provider=\"upload\".\n',
+    ),
+  fileName: zod
+    .string()
+    .optional()
+    .describe("Original filename (for admin display)."),
+  note: zod.string().max(submitTutorVerificationBodyNoteMax).optional(),
+});
+
+/**
+ * @summary Tutor verification submissions queued for admin review (admin only)
+ */
+export const listTutorVerificationsForModerationQueryStatusDefault = `pending`;
+
+export const ListTutorVerificationsForModerationQueryParams = zod.object({
+  status: zod
+    .enum(["pending", "approved", "rejected", "all"])
+    .default(listTutorVerificationsForModerationQueryStatusDefault),
+});
+
+export const ListTutorVerificationsForModerationResponseItem = zod
+  .object({
+    id: zod.number(),
+    tutorId: zod.number(),
+    kind: zod.enum(["degree", "identity"]),
+    provider: zod.enum(["upload", "digilocker", "manual"]),
+    objectPath: zod.union([zod.string(), zod.null()]),
+    fileName: zod.union([zod.string(), zod.null()]),
+    note: zod.union([zod.string(), zod.null()]),
+    status: zod.enum(["pending", "approved", "rejected"]),
+    decisionNote: zod.union([zod.string(), zod.null()]),
+    reviewedAt: zod.union([zod.coerce.date(), zod.null()]),
+    createdAt: zod.coerce.date(),
+  })
+  .and(
+    zod.object({
+      tutorName: zod.string(),
+      tutorCity: zod.string(),
+      tutorVerificationStatus: zod.enum([
+        "pending",
+        "verified",
+        "rejected",
+        "suspended",
+      ]),
+    }),
+  );
+export const ListTutorVerificationsForModerationResponse = zod.array(
+  ListTutorVerificationsForModerationResponseItem,
+);
+
+/**
+ * @summary Admin decision on a tutor verification submission. Approving the FIRST
+verification on a pending tutor profile flips the tutor profile itself
+to verificationStatus="verified". Rejecting does NOT auto-flip the
+profile — admin can later use /admin/tutors/{id}/decide for that.
+
+ */
+export const DecideTutorVerificationParams = zod.object({
+  verificationId: zod.coerce.number(),
+});
+
+export const decideTutorVerificationBodyDecisionNoteMax = 1000;
+
+export const DecideTutorVerificationBody = zod.object({
+  decision: zod.enum(["approved", "rejected"]),
+  decisionNote: zod
+    .string()
+    .max(decideTutorVerificationBodyDecisionNoteMax)
+    .optional(),
+});
+
+export const DecideTutorVerificationResponse = zod.object({
+  ok: zod.boolean(),
+});
+
+/**
+ * @summary Admin sets the tutor's overall verificationStatus directly (verified |
+rejected | suspended). Use to reverse an earlier decision or to bulk-
+approve once docs look good.
+
+ */
+export const DecideTutorVerificationStatusParams = zod.object({
+  tutorId: zod.coerce.number(),
+});
+
+export const decideTutorVerificationStatusBodyRejectionReasonMax = 1000;
+
+export const DecideTutorVerificationStatusBody = zod.object({
+  status: zod.enum(["verified", "rejected", "suspended"]),
+  rejectionReason: zod
+    .string()
+    .max(decideTutorVerificationStatusBodyRejectionReasonMax)
+    .optional(),
+});
+
+export const DecideTutorVerificationStatusResponse = zod.object({
+  ok: zod.boolean(),
+});
+
+/**
+ * @summary Begin DigiLocker / Aadhaar e-KYC verification for the signed-in user.
+STUB — returns 503 unless DIGILOCKER_CLIENT_ID + DIGILOCKER_CLIENT_SECRET
+are configured. See routes/auth.ts for production wire-up.
+
+ */
+export const StartDigilockerResponse = zod.object({
+  redirectUrl: zod.string().url(),
+  state: zod.string(),
+});
+
+/**
+ * @summary Complete DigiLocker callback. STUB — see routes/auth.ts. In production
+this would exchange the auth code, fetch the user's e-Aadhaar, mark
+users.idVerifiedAt, and create a tutor_verifications row of kind=identity.
+
+ */
+export const CompleteDigilockerBody = zod.object({
+  code: zod.string(),
+  state: zod.string(),
+});
+
+export const CompleteDigilockerResponse = zod.object({
+  ok: zod.boolean(),
+});
+
+/**
+ * @summary Request a presigned PUT URL for a direct browser-to-GCS upload.
+Body is JSON metadata only — the actual file is uploaded directly
+to the returned uploadURL.
+
+ */
+
+export const requestUploadUrlBodySizeMin = 0;
+
+export const RequestUploadUrlBody = zod.object({
+  name: zod.string().min(1),
+  size: zod.number().min(requestUploadUrlBodySizeMin),
+  contentType: zod.string().min(1),
+});
+
+export const RequestUploadUrlResponse = zod.object({
+  uploadURL: zod.string().url(),
+  objectPath: zod
+    .string()
+    .describe(
+      "Path you store in your DB. To serve later, call\nGET \/api\/storage{objectPath} (e.g. \/api\/storage\/objects\/<id>).\n",
+    ),
 });
 
 /**

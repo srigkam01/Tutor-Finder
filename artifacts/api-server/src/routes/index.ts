@@ -6,6 +6,9 @@ import tutorsRouter from "./tutors";
 import reviewsRouter from "./reviews";
 import adminRouter from "./admin";
 import metaRouter from "./meta";
+import storageRouter from "./storage";
+import invitesRouter from "./invites";
+import verificationsRouter from "./verifications";
 
 const router: IRouter = Router();
 
@@ -15,6 +18,9 @@ router.use(tutorsRouter);
 router.use(reviewsRouter);
 router.use(adminRouter);
 router.use(metaRouter);
+router.use(storageRouter);
+router.use(invitesRouter);
+router.use(verificationsRouter);
 
 const errorHandler: ErrorRequestHandler = (err, req, res, _next) => {
   if (err instanceof ZodError) {

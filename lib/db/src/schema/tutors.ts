@@ -31,11 +31,29 @@ export const tutorsTable = pgTable(
     qualifications: text("qualifications").notNull(),
     /** Array of LessonType strings: one_to_one | home | online */
     lessonTypes: text("lesson_types").array().notNull(),
+    /**
+     * Phase-2 verification gate.
+     *  - pending  : profile exists but is hidden from public listings
+     *  - verified : admin-approved, public
+     *  - rejected : admin reviewed and rejected
+     *  - suspended: previously verified but later removed by admin
+     */
+    verificationStatus: text("verification_status")
+      .notNull()
+      .default("pending"),
+    verifiedAt: timestamp("verified_at", { withTimezone: true }),
+    verifiedBy: integer("verified_by").references(() => usersTable.id, {
+      onDelete: "set null",
+    }),
+    rejectionReason: text("rejection_reason"),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
   },
-  (t) => [index("tutors_city_idx").on(t.city)],
+  (t) => [
+    index("tutors_city_idx").on(t.city),
+    index("tutors_verification_status_idx").on(t.verificationStatus),
+  ],
 );
 
 export const tutorSubjectsTable = pgTable(

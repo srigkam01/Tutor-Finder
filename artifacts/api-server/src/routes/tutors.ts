@@ -5,6 +5,7 @@ import {
   tutorsTable,
   tutorSubjectsTable,
   tutorAvailabilityTable,
+  tutorVerificationsTable,
   reviewsTable,
 } from "@workspace/db";
 import {
@@ -13,6 +14,8 @@ import {
   ListTutorsQueryParams,
 } from "@workspace/api-zod";
 import { verifiedApprovedPredicate } from "../lib/trust";
+import { requireAuth } from "../middlewares/auth";
+import { lookupInvite, redeemInvite } from "../lib/invites";
 
 const router: IRouter = Router();
 
@@ -82,7 +85,8 @@ async function buildSummaries(rows: TutorRowSummary[]) {
 router.get("/tutors", async (req: Request, res) => {
   const params = ListTutorsQueryParams.parse(req.query);
 
-  const whereClauses = [];
+  // PUBLIC search hides any tutor that isn't admin-verified.
+  const whereClauses = [eq(tutorsTable.verificationStatus, "verified")];
   if (params.q) {
     whereClauses.push(
       sql`(${tutorsTable.name} ILIKE ${"%" + params.q + "%"} OR ${tutorsTable.headline} ILIKE ${"%" + params.q + "%"} OR ${tutorsTable.bio} ILIKE ${"%" + params.q + "%"} OR ${tutorsTable.qualifications} ILIKE ${"%" + params.q + "%"})`,
@@ -119,7 +123,7 @@ router.get("/tutors", async (req: Request, res) => {
       createdAt: tutorsTable.createdAt,
     })
     .from(tutorsTable)
-    .where(whereClauses.length ? and(...whereClauses) : undefined);
+    .where(and(...whereClauses));
 
   let summaries = await buildSummaries(baseRows);
 
@@ -145,58 +149,129 @@ router.get("/tutors", async (req: Request, res) => {
   res.json(summaries);
 });
 
-router.post("/tutors", async (req, res) => {
+router.post("/tutors", requireAuth, async (req, res) => {
   const body = CreateTutorBody.parse(req.body);
+  const userId = req.user!.id;
 
-  const tutor = await db.transaction(async (tx) => {
-    const inserted = await tx
-      .insert(tutorsTable)
-      .values({
-        ownerUserId: req.user?.id ?? null,
-        name: body.name,
-        email: body.email,
-        phone: body.phone,
-        headline: body.headline,
-        bio: body.bio,
-        city: body.city,
-        area: body.area,
-        hourlyRate: String(body.hourlyRate),
-        photoUrl:
-          body.photoUrl ||
-          `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(body.name)}`,
-        experienceYears: body.experienceYears,
-        qualifications: body.qualifications,
-        lessonTypes: body.lessonTypes,
-      })
-      .returning();
-    const created = inserted[0]!;
+  // Validate the invite FIRST — the invite token is the gating resource.
+  // If we checked profile ownership first, anyone with an account could probe
+  // whether a token is still active by spamming POSTs from an account that
+  // already owns a tutor (always 409). Putting invite-validity first means
+  // bad/used tokens get rejected uniformly for every caller.
+  const validity = await lookupInvite(body.inviteToken);
+  if (!validity.ok) {
+    const codeMap: Record<typeof validity.reason, string> = {
+      not_found: "INVITE_NOT_FOUND",
+      expired: "INVITE_EXPIRED",
+      revoked: "INVITE_REVOKED",
+      redeemed: "INVITE_ALREADY_REDEEMED",
+    };
+    res.status(403).json({
+      error:
+        validity.reason === "not_found"
+          ? "Invite token is not valid"
+          : validity.reason === "expired"
+            ? "Invite token has expired"
+            : validity.reason === "revoked"
+              ? "Invite token has been revoked"
+              : "Invite token has already been redeemed",
+      code: codeMap[validity.reason],
+    });
+    return;
+  }
 
-    if (body.subjects.length) {
-      await tx.insert(tutorSubjectsTable).values(
-        body.subjects.map((s) => ({
-          tutorId: created.id,
-          subject: s.subject,
-          level: s.level,
-        })),
+  // Now that the invite is known-good, enforce one-profile-per-user.
+  const [owned] = await db
+    .select({ id: tutorsTable.id })
+    .from(tutorsTable)
+    .where(eq(tutorsTable.ownerUserId, userId))
+    .limit(1);
+  if (owned) {
+    res.status(409).json({
+      error: "You already own a tutor profile",
+      code: "ALREADY_HAS_PROFILE",
+    });
+    return;
+  }
+
+  let createdId: number;
+  try {
+    createdId = await db.transaction(async (tx) => {
+      const inserted = await tx
+        .insert(tutorsTable)
+        .values({
+          // OWNER COMES FROM THE SESSION, NOT THE BODY — see openapi.yaml.
+          ownerUserId: userId,
+          name: body.name,
+          email: body.email,
+          phone: body.phone,
+          headline: body.headline,
+          bio: body.bio,
+          city: body.city,
+          area: body.area,
+          hourlyRate: String(body.hourlyRate),
+          photoUrl:
+            body.photoUrl ||
+            `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(body.name)}`,
+          experienceYears: body.experienceYears,
+          qualifications: body.qualifications,
+          lessonTypes: body.lessonTypes,
+          // verificationStatus defaults to 'pending' — admin must approve.
+        })
+        .returning();
+      const created = inserted[0]!;
+
+      if (body.subjects.length) {
+        await tx.insert(tutorSubjectsTable).values(
+          body.subjects.map((s) => ({
+            tutorId: created.id,
+            subject: s.subject,
+            level: s.level,
+          })),
+        );
+      }
+      if (body.availability.length) {
+        await tx.insert(tutorAvailabilityTable).values(
+          body.availability.map((a) => ({
+            tutorId: created.id,
+            day: a.day,
+            startTime: a.startTime,
+            endTime: a.endTime,
+          })),
+        );
+      }
+
+      // Atomic redeem — guaranteed single-use even under concurrency.
+      const redeemed = await redeemInvite(
+        validity.invite.id,
+        userId,
+        created.id,
+        tx,
       );
-    }
-    if (body.availability.length) {
-      await tx.insert(tutorAvailabilityTable).values(
-        body.availability.map((a) => ({
-          tutorId: created.id,
-          day: a.day,
-          startTime: a.startTime,
-          endTime: a.endTime,
-        })),
-      );
-    }
+      if (!redeemed) {
+        // Race: another request grabbed this token between lookup and now.
+        // Throw to roll back the tutor insert.
+        throw new InviteRaceError();
+      }
 
-    return created;
-  });
+      return created.id;
+    });
+  } catch (err) {
+    if (err instanceof InviteRaceError) {
+      res.status(403).json({
+        error: "Invite token has already been redeemed",
+        code: "INVITE_ALREADY_REDEEMED",
+      });
+      return;
+    }
+    throw err;
+  }
 
-  const full = await loadFullTutor(tutor.id);
+  const full = await loadFullTutor(createdId);
   res.status(201).json(full);
 });
+
+class InviteRaceError extends Error {}
 
 async function loadFullTutor(id: number) {
   const [tutor] = await db
@@ -248,18 +323,101 @@ async function loadFullTutor(id: number) {
     })),
     averageRating: rating ? Number(rating.avg) : 0,
     reviewCount: rating ? Number(rating.count) : 0,
+    verificationStatus: tutor.verificationStatus as
+      | "pending"
+      | "verified"
+      | "rejected"
+      | "suspended",
+    verifiedAt: tutor.verifiedAt ? tutor.verifiedAt.toISOString() : null,
     createdAt: tutor.createdAt.toISOString(),
   };
 }
 
+/**
+ * Owner / admin / public view rules:
+ *   - public sees a tutor only if verificationStatus === 'verified'
+ *   - the owner sees their own profile in any status (so they can fix it)
+ *   - an admin sees anything
+ *
+ * NOTE: this MUST be the same handler the public uses — we do NOT want a
+ * separate "public" route, since that would bypass the override and let
+ * unverified profiles leak via /tutors/:id when only the list is filtered.
+ */
 router.get("/tutors/:tutorId", async (req, res) => {
   const { tutorId } = GetTutorParams.parse(req.params);
+
+  const [base] = await db
+    .select({
+      id: tutorsTable.id,
+      verificationStatus: tutorsTable.verificationStatus,
+      ownerUserId: tutorsTable.ownerUserId,
+    })
+    .from(tutorsTable)
+    .where(eq(tutorsTable.id, tutorId))
+    .limit(1);
+
+  if (!base) {
+    res.status(404).json({ error: "Tutor not found" });
+    return;
+  }
+
+  if (base.verificationStatus !== "verified") {
+    const isOwner = !!req.user && req.user.id === base.ownerUserId;
+    const isAdmin = !!req.user && req.user.role === "admin";
+    if (!isOwner && !isAdmin) {
+      res.status(404).json({ error: "Tutor not found" });
+      return;
+    }
+  }
+
   const tutor = await loadFullTutor(tutorId);
   if (!tutor) {
     res.status(404).json({ error: "Tutor not found" });
     return;
   }
   res.json(tutor);
+});
+
+/**
+ * Signed-in tutor's own dashboard payload — returns their tutor profile in
+ * any status PLUS all of their submitted verification documents.
+ */
+router.get("/me/tutor", requireAuth, async (req, res) => {
+  const userId = req.user!.id;
+  const [owned] = await db
+    .select({ id: tutorsTable.id })
+    .from(tutorsTable)
+    .where(eq(tutorsTable.ownerUserId, userId))
+    .limit(1);
+  if (!owned) {
+    res
+      .status(404)
+      .json({ error: "You do not own a tutor profile", code: "NO_TUTOR" });
+    return;
+  }
+  const tutor = await loadFullTutor(owned.id);
+  const verifications = await db
+    .select()
+    .from(tutorVerificationsTable)
+    .where(eq(tutorVerificationsTable.tutorId, owned.id))
+    .orderBy(asc(tutorVerificationsTable.createdAt));
+
+  res.json({
+    tutor,
+    verifications: verifications.map((v) => ({
+      id: v.id,
+      tutorId: v.tutorId,
+      kind: v.kind,
+      provider: v.provider,
+      objectPath: v.objectPath ?? null,
+      fileName: v.fileName ?? null,
+      note: v.note ?? null,
+      status: v.status,
+      decisionNote: v.decisionNote ?? null,
+      reviewedAt: v.reviewedAt ? v.reviewedAt.toISOString() : null,
+      createdAt: v.createdAt.toISOString(),
+    })),
+  });
 });
 
 export default router;

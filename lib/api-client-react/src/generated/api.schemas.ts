@@ -160,6 +160,16 @@ export interface TutorSummary {
   reviewCount: number;
 }
 
+export type TutorVerificationStatus =
+  (typeof TutorVerificationStatus)[keyof typeof TutorVerificationStatus];
+
+export const TutorVerificationStatus = {
+  pending: "pending",
+  verified: "verified",
+  rejected: "rejected",
+  suspended: "suspended",
+} as const;
+
 export interface Tutor {
   id: number;
   name: string;
@@ -178,10 +188,21 @@ export interface Tutor {
   availability: AvailabilityEntry[];
   averageRating: number;
   reviewCount: number;
+  verificationStatus: TutorVerificationStatus;
+  verifiedAt?: string | null;
   createdAt: string;
 }
 
 export interface CreateTutorBody {
+  /**
+   * Single-use, admin-issued onboarding token. Required. The owner of
+the new tutor profile is taken from the signed-in session, NOT from
+the body — this prevents one user from creating profiles "for"
+another.
+
+   * @minLength 16
+   */
+  inviteToken: string;
   /** @minLength 2 */
   name: string;
   email: string;
@@ -208,6 +229,191 @@ export interface CreateTutorBody {
   subjects: SubjectEntry[];
   /** @minItems 1 */
   availability: AvailabilityEntry[];
+}
+
+export type VerificationKind =
+  (typeof VerificationKind)[keyof typeof VerificationKind];
+
+export const VerificationKind = {
+  degree: "degree",
+  identity: "identity",
+} as const;
+
+export type VerificationProvider =
+  (typeof VerificationProvider)[keyof typeof VerificationProvider];
+
+export const VerificationProvider = {
+  upload: "upload",
+  digilocker: "digilocker",
+  manual: "manual",
+} as const;
+
+export type VerificationDecisionStatus =
+  (typeof VerificationDecisionStatus)[keyof typeof VerificationDecisionStatus];
+
+export const VerificationDecisionStatus = {
+  pending: "pending",
+  approved: "approved",
+  rejected: "rejected",
+} as const;
+
+export interface TutorVerification {
+  id: number;
+  tutorId: number;
+  kind: VerificationKind;
+  provider: VerificationProvider;
+  objectPath: string | null;
+  fileName: string | null;
+  note: string | null;
+  status: VerificationDecisionStatus;
+  decisionNote: string | null;
+  reviewedAt: string | null;
+  createdAt: string;
+}
+
+export type TutorVerificationForModeration = TutorVerification & {
+  tutorName: string;
+  tutorCity: string;
+  tutorVerificationStatus: TutorVerificationStatus;
+};
+
+export interface SubmitVerificationBody {
+  kind: VerificationKind;
+  provider: VerificationProvider;
+  /** Object-storage path returned by POST /storage/uploads/request-url
+(e.g. "/objects/uploads/<uuid>"). Required when provider="upload".
+ */
+  objectPath?: string;
+  /** Original filename (for admin display). */
+  fileName?: string;
+  /** @maxLength 1000 */
+  note?: string;
+}
+
+export type DecideVerificationBodyDecision =
+  (typeof DecideVerificationBodyDecision)[keyof typeof DecideVerificationBodyDecision];
+
+export const DecideVerificationBodyDecision = {
+  approved: "approved",
+  rejected: "rejected",
+} as const;
+
+export interface DecideVerificationBody {
+  decision: DecideVerificationBodyDecision;
+  /** @maxLength 1000 */
+  decisionNote?: string;
+}
+
+export type DecideTutorBodyStatus =
+  (typeof DecideTutorBodyStatus)[keyof typeof DecideTutorBodyStatus];
+
+export const DecideTutorBodyStatus = {
+  verified: "verified",
+  rejected: "rejected",
+  suspended: "suspended",
+} as const;
+
+export interface DecideTutorBody {
+  status: DecideTutorBodyStatus;
+  /** @maxLength 1000 */
+  rejectionReason?: string;
+}
+
+/**
+ * Computed status for the admin UI.
+ */
+export type InviteStatus = (typeof InviteStatus)[keyof typeof InviteStatus];
+
+export const InviteStatus = {
+  active: "active",
+  redeemed: "redeemed",
+  revoked: "revoked",
+  expired: "expired",
+} as const;
+
+/**
+ * Admin view of an invite (token NEVER included after creation).
+ */
+export interface Invite {
+  id: number;
+  createdBy: number;
+  notes: string | null;
+  intendedFor: string | null;
+  expiresAt: string;
+  redeemedBy: number | null;
+  redeemedAt: string | null;
+  redeemedTutorId: number | null;
+  revokedAt: string | null;
+  createdAt: string;
+  /** Computed status for the admin UI. */
+  status: InviteStatus;
+}
+
+export type InviteWithToken = Invite & {
+  /** The actual invite token. Returned ONCE on POST /admin/invites
+so the admin can copy it. Never returned again.
+ */
+  token: string;
+  /** Convenience full URL the admin can share. */
+  inviteUrl: string;
+};
+
+export interface CreateInviteBody {
+  /** @maxLength 500 */
+  notes?: string;
+  /**
+   * Phone or email of the intended recipient (display-only).
+   * @maxLength 200
+   */
+  intendedFor?: string;
+  /**
+   * @minimum 1
+   * @maximum 365
+   */
+  ttlDays?: number;
+}
+
+/**
+ * Minimal public info to show on the /register landing — confirms a token
+is real and usable without leaking admin metadata.
+
+ */
+export interface InvitePublicLookup {
+  valid: boolean;
+  expiresAt: string;
+  intendedFor: string | null;
+}
+
+export interface MyTutor {
+  tutor: Tutor;
+  verifications: TutorVerification[];
+}
+
+export interface DigilockerStartResponse {
+  redirectUrl: string;
+  state: string;
+}
+
+export interface DigilockerCallbackBody {
+  code: string;
+  state: string;
+}
+
+export interface RequestUploadUrlBody {
+  /** @minLength 1 */
+  name: string;
+  /** @minimum 0 */
+  size: number;
+  /** @minLength 1 */
+  contentType: string;
+}
+
+export interface RequestUploadUrlResponse {
+  uploadURL: string;
+  /** Path you store in your DB. To serve later, call
+GET /api/storage{objectPath} (e.g. /api/storage/objects/<id>).
+ */
+  objectPath: string;
 }
 
 export interface ContactStatus {
@@ -350,6 +556,20 @@ export const ListTutorsSort = {
   lowest_price: "lowest_price",
   most_reviewed: "most_reviewed",
   newest: "newest",
+} as const;
+
+export type ListTutorVerificationsForModerationParams = {
+  status?: ListTutorVerificationsForModerationStatus;
+};
+
+export type ListTutorVerificationsForModerationStatus =
+  (typeof ListTutorVerificationsForModerationStatus)[keyof typeof ListTutorVerificationsForModerationStatus];
+
+export const ListTutorVerificationsForModerationStatus = {
+  pending: "pending",
+  approved: "approved",
+  rejected: "rejected",
+  all: "all",
 } as const;
 
 export type ListReviewsForModerationParams = {

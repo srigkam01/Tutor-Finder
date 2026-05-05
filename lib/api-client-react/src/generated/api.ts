@@ -20,24 +20,39 @@ import type {
   ApiError,
   CityFacet,
   ContactStatus,
+  CreateInviteBody,
   CreateReviewBody,
   CreateTutorBody,
   CurrentUserResponse,
+  DecideTutorBody,
+  DecideVerificationBody,
+  DigilockerCallbackBody,
+  DigilockerStartResponse,
   HealthStatus,
+  Invite,
+  InvitePublicLookup,
+  InviteWithToken,
   ListReviewsForModerationParams,
+  ListTutorVerificationsForModerationParams,
   ListTutorsParams,
   ModerationDecisionBody,
   ModerationReview,
+  MyTutor,
   Ok,
   PlatformStats,
   RecentReview,
   ReplyBody,
   RequestOtpBody,
   RequestOtpResponse,
+  RequestUploadUrlBody,
+  RequestUploadUrlResponse,
   Review,
   SubjectFacet,
+  SubmitVerificationBody,
   Tutor,
   TutorSummary,
+  TutorVerification,
+  TutorVerificationForModeration,
   User,
   VerifyOtpBody,
 } from "./api.schemas";
@@ -453,6 +468,85 @@ export const useLogout = <
 };
 
 /**
+ * @summary Return the signed-in user's own tutor profile (incl. unverified) +
+all of their submitted verification documents. 404 if the signed-in
+user does not own a tutor profile.
+
+ */
+export const getGetMyTutorUrl = () => {
+  return `/api/me/tutor`;
+};
+
+export const getMyTutor = async (options?: RequestInit): Promise<MyTutor> => {
+  return customFetch<MyTutor>(getGetMyTutorUrl(), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetMyTutorQueryKey = () => {
+  return [`/api/me/tutor`] as const;
+};
+
+export const getGetMyTutorQueryOptions = <
+  TData = Awaited<ReturnType<typeof getMyTutor>>,
+  TError = ErrorType<ApiError>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof getMyTutor>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetMyTutorQueryKey();
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getMyTutor>>> = ({
+    signal,
+  }) => getMyTutor({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getMyTutor>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetMyTutorQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getMyTutor>>
+>;
+export type GetMyTutorQueryError = ErrorType<ApiError>;
+
+/**
+ * @summary Return the signed-in user's own tutor profile (incl. unverified) +
+all of their submitted verification documents. 404 if the signed-in
+user does not own a tutor profile.
+
+ */
+
+export function useGetMyTutor<
+  TData = Awaited<ReturnType<typeof getMyTutor>>,
+  TError = ErrorType<ApiError>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof getMyTutor>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetMyTutorQueryOptions(options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
  * @summary Search tutors
  */
 export const getListTutorsUrl = (params?: ListTutorsParams) => {
@@ -547,7 +641,10 @@ export function useListTutors<
 }
 
 /**
- * @summary Register a tutor
+ * @summary Register a tutor. Phase-2: requires sign-in AND a valid, unredeemed
+invite token (single-use). Owner is bound to the signed-in user from
+the session — owner_user_id can NOT be supplied in the body.
+
  */
 export const getCreateTutorUrl = () => {
   return `/api/tutors`;
@@ -566,7 +663,7 @@ export const createTutor = async (
 };
 
 export const getCreateTutorMutationOptions = <
-  TError = ErrorType<unknown>,
+  TError = ErrorType<ApiError>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -607,13 +704,16 @@ export type CreateTutorMutationResult = NonNullable<
   Awaited<ReturnType<typeof createTutor>>
 >;
 export type CreateTutorMutationBody = BodyType<CreateTutorBody>;
-export type CreateTutorMutationError = ErrorType<unknown>;
+export type CreateTutorMutationError = ErrorType<ApiError>;
 
 /**
- * @summary Register a tutor
+ * @summary Register a tutor. Phase-2: requires sign-in AND a valid, unredeemed
+invite token (single-use). Owner is bound to the signed-in user from
+the session — owner_user_id can NOT be supplied in the body.
+
  */
 export const useCreateTutor = <
-  TError = ErrorType<unknown>,
+  TError = ErrorType<ApiError>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -1149,6 +1249,1010 @@ export const useReplyToReview = <
   TContext
 > => {
   return useMutation(getReplyToReviewMutationOptions(options));
+};
+
+/**
+ * @summary List all invites (admin only)
+ */
+export const getListInvitesUrl = () => {
+  return `/api/admin/invites`;
+};
+
+export const listInvites = async (options?: RequestInit): Promise<Invite[]> => {
+  return customFetch<Invite[]>(getListInvitesUrl(), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getListInvitesQueryKey = () => {
+  return [`/api/admin/invites`] as const;
+};
+
+export const getListInvitesQueryOptions = <
+  TData = Awaited<ReturnType<typeof listInvites>>,
+  TError = ErrorType<ApiError>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof listInvites>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getListInvitesQueryKey();
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof listInvites>>> = ({
+    signal,
+  }) => listInvites({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof listInvites>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type ListInvitesQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listInvites>>
+>;
+export type ListInvitesQueryError = ErrorType<ApiError>;
+
+/**
+ * @summary List all invites (admin only)
+ */
+
+export function useListInvites<
+  TData = Awaited<ReturnType<typeof listInvites>>,
+  TError = ErrorType<ApiError>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof listInvites>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getListInvitesQueryOptions(options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Create a new tutor invite token (admin only)
+ */
+export const getCreateInviteUrl = () => {
+  return `/api/admin/invites`;
+};
+
+export const createInvite = async (
+  createInviteBody: CreateInviteBody,
+  options?: RequestInit,
+): Promise<InviteWithToken> => {
+  return customFetch<InviteWithToken>(getCreateInviteUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(createInviteBody),
+  });
+};
+
+export const getCreateInviteMutationOptions = <
+  TError = ErrorType<ApiError>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof createInvite>>,
+    TError,
+    { data: BodyType<CreateInviteBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof createInvite>>,
+  TError,
+  { data: BodyType<CreateInviteBody> },
+  TContext
+> => {
+  const mutationKey = ["createInvite"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof createInvite>>,
+    { data: BodyType<CreateInviteBody> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return createInvite(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type CreateInviteMutationResult = NonNullable<
+  Awaited<ReturnType<typeof createInvite>>
+>;
+export type CreateInviteMutationBody = BodyType<CreateInviteBody>;
+export type CreateInviteMutationError = ErrorType<ApiError>;
+
+/**
+ * @summary Create a new tutor invite token (admin only)
+ */
+export const useCreateInvite = <
+  TError = ErrorType<ApiError>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof createInvite>>,
+    TError,
+    { data: BodyType<CreateInviteBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof createInvite>>,
+  TError,
+  { data: BodyType<CreateInviteBody> },
+  TContext
+> => {
+  return useMutation(getCreateInviteMutationOptions(options));
+};
+
+/**
+ * @summary Revoke an unredeemed invite (admin only)
+ */
+export const getRevokeInviteUrl = (inviteId: number) => {
+  return `/api/admin/invites/${inviteId}/revoke`;
+};
+
+export const revokeInvite = async (
+  inviteId: number,
+  options?: RequestInit,
+): Promise<Ok> => {
+  return customFetch<Ok>(getRevokeInviteUrl(inviteId), {
+    ...options,
+    method: "POST",
+  });
+};
+
+export const getRevokeInviteMutationOptions = <
+  TError = ErrorType<ApiError>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof revokeInvite>>,
+    TError,
+    { inviteId: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof revokeInvite>>,
+  TError,
+  { inviteId: number },
+  TContext
+> => {
+  const mutationKey = ["revokeInvite"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof revokeInvite>>,
+    { inviteId: number }
+  > = (props) => {
+    const { inviteId } = props ?? {};
+
+    return revokeInvite(inviteId, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type RevokeInviteMutationResult = NonNullable<
+  Awaited<ReturnType<typeof revokeInvite>>
+>;
+
+export type RevokeInviteMutationError = ErrorType<ApiError>;
+
+/**
+ * @summary Revoke an unredeemed invite (admin only)
+ */
+export const useRevokeInvite = <
+  TError = ErrorType<ApiError>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof revokeInvite>>,
+    TError,
+    { inviteId: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof revokeInvite>>,
+  TError,
+  { inviteId: number },
+  TContext
+> => {
+  return useMutation(getRevokeInviteMutationOptions(options));
+};
+
+/**
+ * @summary Public lookup of an invite by its token. Returns minimal info (validity,
+expiry, intended-recipient hint) so the /register page can confirm the
+token before asking the user to sign in. Never returns the token itself.
+
+ */
+export const getLookupInviteUrl = (token: string) => {
+  return `/api/invites/${token}`;
+};
+
+export const lookupInvite = async (
+  token: string,
+  options?: RequestInit,
+): Promise<InvitePublicLookup> => {
+  return customFetch<InvitePublicLookup>(getLookupInviteUrl(token), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getLookupInviteQueryKey = (token: string) => {
+  return [`/api/invites/${token}`] as const;
+};
+
+export const getLookupInviteQueryOptions = <
+  TData = Awaited<ReturnType<typeof lookupInvite>>,
+  TError = ErrorType<ApiError>,
+>(
+  token: string,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof lookupInvite>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getLookupInviteQueryKey(token);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof lookupInvite>>> = ({
+    signal,
+  }) => lookupInvite(token, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: !!token,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof lookupInvite>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type LookupInviteQueryResult = NonNullable<
+  Awaited<ReturnType<typeof lookupInvite>>
+>;
+export type LookupInviteQueryError = ErrorType<ApiError>;
+
+/**
+ * @summary Public lookup of an invite by its token. Returns minimal info (validity,
+expiry, intended-recipient hint) so the /register page can confirm the
+token before asking the user to sign in. Never returns the token itself.
+
+ */
+
+export function useLookupInvite<
+  TData = Awaited<ReturnType<typeof lookupInvite>>,
+  TError = ErrorType<ApiError>,
+>(
+  token: string,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof lookupInvite>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getLookupInviteQueryOptions(token, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Tutor (the owner) submits a verification document — degree certificate
+upload (provider="upload" + objectPath) or DigiLocker stub. Queued for
+admin moderation; status starts as "pending".
+
+ */
+export const getSubmitTutorVerificationUrl = (tutorId: number) => {
+  return `/api/tutors/${tutorId}/verifications`;
+};
+
+export const submitTutorVerification = async (
+  tutorId: number,
+  submitVerificationBody: SubmitVerificationBody,
+  options?: RequestInit,
+): Promise<TutorVerification> => {
+  return customFetch<TutorVerification>(
+    getSubmitTutorVerificationUrl(tutorId),
+    {
+      ...options,
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...options?.headers },
+      body: JSON.stringify(submitVerificationBody),
+    },
+  );
+};
+
+export const getSubmitTutorVerificationMutationOptions = <
+  TError = ErrorType<ApiError>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof submitTutorVerification>>,
+    TError,
+    { tutorId: number; data: BodyType<SubmitVerificationBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof submitTutorVerification>>,
+  TError,
+  { tutorId: number; data: BodyType<SubmitVerificationBody> },
+  TContext
+> => {
+  const mutationKey = ["submitTutorVerification"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof submitTutorVerification>>,
+    { tutorId: number; data: BodyType<SubmitVerificationBody> }
+  > = (props) => {
+    const { tutorId, data } = props ?? {};
+
+    return submitTutorVerification(tutorId, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type SubmitTutorVerificationMutationResult = NonNullable<
+  Awaited<ReturnType<typeof submitTutorVerification>>
+>;
+export type SubmitTutorVerificationMutationBody =
+  BodyType<SubmitVerificationBody>;
+export type SubmitTutorVerificationMutationError = ErrorType<ApiError>;
+
+/**
+ * @summary Tutor (the owner) submits a verification document — degree certificate
+upload (provider="upload" + objectPath) or DigiLocker stub. Queued for
+admin moderation; status starts as "pending".
+
+ */
+export const useSubmitTutorVerification = <
+  TError = ErrorType<ApiError>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof submitTutorVerification>>,
+    TError,
+    { tutorId: number; data: BodyType<SubmitVerificationBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof submitTutorVerification>>,
+  TError,
+  { tutorId: number; data: BodyType<SubmitVerificationBody> },
+  TContext
+> => {
+  return useMutation(getSubmitTutorVerificationMutationOptions(options));
+};
+
+/**
+ * @summary Tutor verification submissions queued for admin review (admin only)
+ */
+export const getListTutorVerificationsForModerationUrl = (
+  params?: ListTutorVerificationsForModerationParams,
+) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : value.toString());
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/admin/tutor-verifications?${stringifiedParams}`
+    : `/api/admin/tutor-verifications`;
+};
+
+export const listTutorVerificationsForModeration = async (
+  params?: ListTutorVerificationsForModerationParams,
+  options?: RequestInit,
+): Promise<TutorVerificationForModeration[]> => {
+  return customFetch<TutorVerificationForModeration[]>(
+    getListTutorVerificationsForModerationUrl(params),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export const getListTutorVerificationsForModerationQueryKey = (
+  params?: ListTutorVerificationsForModerationParams,
+) => {
+  return [
+    `/api/admin/tutor-verifications`,
+    ...(params ? [params] : []),
+  ] as const;
+};
+
+export const getListTutorVerificationsForModerationQueryOptions = <
+  TData = Awaited<ReturnType<typeof listTutorVerificationsForModeration>>,
+  TError = ErrorType<ApiError>,
+>(
+  params?: ListTutorVerificationsForModerationParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof listTutorVerificationsForModeration>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ??
+    getListTutorVerificationsForModerationQueryKey(params);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof listTutorVerificationsForModeration>>
+  > = ({ signal }) =>
+    listTutorVerificationsForModeration(params, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof listTutorVerificationsForModeration>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type ListTutorVerificationsForModerationQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listTutorVerificationsForModeration>>
+>;
+export type ListTutorVerificationsForModerationQueryError = ErrorType<ApiError>;
+
+/**
+ * @summary Tutor verification submissions queued for admin review (admin only)
+ */
+
+export function useListTutorVerificationsForModeration<
+  TData = Awaited<ReturnType<typeof listTutorVerificationsForModeration>>,
+  TError = ErrorType<ApiError>,
+>(
+  params?: ListTutorVerificationsForModerationParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof listTutorVerificationsForModeration>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getListTutorVerificationsForModerationQueryOptions(
+    params,
+    options,
+  );
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Admin decision on a tutor verification submission. Approving the FIRST
+verification on a pending tutor profile flips the tutor profile itself
+to verificationStatus="verified". Rejecting does NOT auto-flip the
+profile — admin can later use /admin/tutors/{id}/decide for that.
+
+ */
+export const getDecideTutorVerificationUrl = (verificationId: number) => {
+  return `/api/admin/tutor-verifications/${verificationId}/decide`;
+};
+
+export const decideTutorVerification = async (
+  verificationId: number,
+  decideVerificationBody: DecideVerificationBody,
+  options?: RequestInit,
+): Promise<Ok> => {
+  return customFetch<Ok>(getDecideTutorVerificationUrl(verificationId), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(decideVerificationBody),
+  });
+};
+
+export const getDecideTutorVerificationMutationOptions = <
+  TError = ErrorType<ApiError>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof decideTutorVerification>>,
+    TError,
+    { verificationId: number; data: BodyType<DecideVerificationBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof decideTutorVerification>>,
+  TError,
+  { verificationId: number; data: BodyType<DecideVerificationBody> },
+  TContext
+> => {
+  const mutationKey = ["decideTutorVerification"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof decideTutorVerification>>,
+    { verificationId: number; data: BodyType<DecideVerificationBody> }
+  > = (props) => {
+    const { verificationId, data } = props ?? {};
+
+    return decideTutorVerification(verificationId, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type DecideTutorVerificationMutationResult = NonNullable<
+  Awaited<ReturnType<typeof decideTutorVerification>>
+>;
+export type DecideTutorVerificationMutationBody =
+  BodyType<DecideVerificationBody>;
+export type DecideTutorVerificationMutationError = ErrorType<ApiError>;
+
+/**
+ * @summary Admin decision on a tutor verification submission. Approving the FIRST
+verification on a pending tutor profile flips the tutor profile itself
+to verificationStatus="verified". Rejecting does NOT auto-flip the
+profile — admin can later use /admin/tutors/{id}/decide for that.
+
+ */
+export const useDecideTutorVerification = <
+  TError = ErrorType<ApiError>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof decideTutorVerification>>,
+    TError,
+    { verificationId: number; data: BodyType<DecideVerificationBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof decideTutorVerification>>,
+  TError,
+  { verificationId: number; data: BodyType<DecideVerificationBody> },
+  TContext
+> => {
+  return useMutation(getDecideTutorVerificationMutationOptions(options));
+};
+
+/**
+ * @summary Admin sets the tutor's overall verificationStatus directly (verified |
+rejected | suspended). Use to reverse an earlier decision or to bulk-
+approve once docs look good.
+
+ */
+export const getDecideTutorVerificationStatusUrl = (tutorId: number) => {
+  return `/api/admin/tutors/${tutorId}/decide`;
+};
+
+export const decideTutorVerificationStatus = async (
+  tutorId: number,
+  decideTutorBody: DecideTutorBody,
+  options?: RequestInit,
+): Promise<Ok> => {
+  return customFetch<Ok>(getDecideTutorVerificationStatusUrl(tutorId), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(decideTutorBody),
+  });
+};
+
+export const getDecideTutorVerificationStatusMutationOptions = <
+  TError = ErrorType<ApiError>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof decideTutorVerificationStatus>>,
+    TError,
+    { tutorId: number; data: BodyType<DecideTutorBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof decideTutorVerificationStatus>>,
+  TError,
+  { tutorId: number; data: BodyType<DecideTutorBody> },
+  TContext
+> => {
+  const mutationKey = ["decideTutorVerificationStatus"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof decideTutorVerificationStatus>>,
+    { tutorId: number; data: BodyType<DecideTutorBody> }
+  > = (props) => {
+    const { tutorId, data } = props ?? {};
+
+    return decideTutorVerificationStatus(tutorId, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type DecideTutorVerificationStatusMutationResult = NonNullable<
+  Awaited<ReturnType<typeof decideTutorVerificationStatus>>
+>;
+export type DecideTutorVerificationStatusMutationBody =
+  BodyType<DecideTutorBody>;
+export type DecideTutorVerificationStatusMutationError = ErrorType<ApiError>;
+
+/**
+ * @summary Admin sets the tutor's overall verificationStatus directly (verified |
+rejected | suspended). Use to reverse an earlier decision or to bulk-
+approve once docs look good.
+
+ */
+export const useDecideTutorVerificationStatus = <
+  TError = ErrorType<ApiError>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof decideTutorVerificationStatus>>,
+    TError,
+    { tutorId: number; data: BodyType<DecideTutorBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof decideTutorVerificationStatus>>,
+  TError,
+  { tutorId: number; data: BodyType<DecideTutorBody> },
+  TContext
+> => {
+  return useMutation(getDecideTutorVerificationStatusMutationOptions(options));
+};
+
+/**
+ * @summary Begin DigiLocker / Aadhaar e-KYC verification for the signed-in user.
+STUB — returns 503 unless DIGILOCKER_CLIENT_ID + DIGILOCKER_CLIENT_SECRET
+are configured. See routes/auth.ts for production wire-up.
+
+ */
+export const getStartDigilockerUrl = () => {
+  return `/api/auth/digilocker/start`;
+};
+
+export const startDigilocker = async (
+  options?: RequestInit,
+): Promise<DigilockerStartResponse> => {
+  return customFetch<DigilockerStartResponse>(getStartDigilockerUrl(), {
+    ...options,
+    method: "POST",
+  });
+};
+
+export const getStartDigilockerMutationOptions = <
+  TError = ErrorType<ApiError>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof startDigilocker>>,
+    TError,
+    void,
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof startDigilocker>>,
+  TError,
+  void,
+  TContext
+> => {
+  const mutationKey = ["startDigilocker"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof startDigilocker>>,
+    void
+  > = () => {
+    return startDigilocker(requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type StartDigilockerMutationResult = NonNullable<
+  Awaited<ReturnType<typeof startDigilocker>>
+>;
+
+export type StartDigilockerMutationError = ErrorType<ApiError>;
+
+/**
+ * @summary Begin DigiLocker / Aadhaar e-KYC verification for the signed-in user.
+STUB — returns 503 unless DIGILOCKER_CLIENT_ID + DIGILOCKER_CLIENT_SECRET
+are configured. See routes/auth.ts for production wire-up.
+
+ */
+export const useStartDigilocker = <
+  TError = ErrorType<ApiError>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof startDigilocker>>,
+    TError,
+    void,
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof startDigilocker>>,
+  TError,
+  void,
+  TContext
+> => {
+  return useMutation(getStartDigilockerMutationOptions(options));
+};
+
+/**
+ * @summary Complete DigiLocker callback. STUB — see routes/auth.ts. In production
+this would exchange the auth code, fetch the user's e-Aadhaar, mark
+users.idVerifiedAt, and create a tutor_verifications row of kind=identity.
+
+ */
+export const getCompleteDigilockerUrl = () => {
+  return `/api/auth/digilocker/callback`;
+};
+
+export const completeDigilocker = async (
+  digilockerCallbackBody: DigilockerCallbackBody,
+  options?: RequestInit,
+): Promise<Ok> => {
+  return customFetch<Ok>(getCompleteDigilockerUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(digilockerCallbackBody),
+  });
+};
+
+export const getCompleteDigilockerMutationOptions = <
+  TError = ErrorType<ApiError>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof completeDigilocker>>,
+    TError,
+    { data: BodyType<DigilockerCallbackBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof completeDigilocker>>,
+  TError,
+  { data: BodyType<DigilockerCallbackBody> },
+  TContext
+> => {
+  const mutationKey = ["completeDigilocker"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof completeDigilocker>>,
+    { data: BodyType<DigilockerCallbackBody> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return completeDigilocker(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type CompleteDigilockerMutationResult = NonNullable<
+  Awaited<ReturnType<typeof completeDigilocker>>
+>;
+export type CompleteDigilockerMutationBody = BodyType<DigilockerCallbackBody>;
+export type CompleteDigilockerMutationError = ErrorType<ApiError>;
+
+/**
+ * @summary Complete DigiLocker callback. STUB — see routes/auth.ts. In production
+this would exchange the auth code, fetch the user's e-Aadhaar, mark
+users.idVerifiedAt, and create a tutor_verifications row of kind=identity.
+
+ */
+export const useCompleteDigilocker = <
+  TError = ErrorType<ApiError>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof completeDigilocker>>,
+    TError,
+    { data: BodyType<DigilockerCallbackBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof completeDigilocker>>,
+  TError,
+  { data: BodyType<DigilockerCallbackBody> },
+  TContext
+> => {
+  return useMutation(getCompleteDigilockerMutationOptions(options));
+};
+
+/**
+ * @summary Request a presigned PUT URL for a direct browser-to-GCS upload.
+Body is JSON metadata only — the actual file is uploaded directly
+to the returned uploadURL.
+
+ */
+export const getRequestUploadUrlUrl = () => {
+  return `/api/storage/uploads/request-url`;
+};
+
+export const requestUploadUrl = async (
+  requestUploadUrlBody: RequestUploadUrlBody,
+  options?: RequestInit,
+): Promise<RequestUploadUrlResponse> => {
+  return customFetch<RequestUploadUrlResponse>(getRequestUploadUrlUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(requestUploadUrlBody),
+  });
+};
+
+export const getRequestUploadUrlMutationOptions = <
+  TError = ErrorType<ApiError>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof requestUploadUrl>>,
+    TError,
+    { data: BodyType<RequestUploadUrlBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof requestUploadUrl>>,
+  TError,
+  { data: BodyType<RequestUploadUrlBody> },
+  TContext
+> => {
+  const mutationKey = ["requestUploadUrl"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof requestUploadUrl>>,
+    { data: BodyType<RequestUploadUrlBody> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return requestUploadUrl(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type RequestUploadUrlMutationResult = NonNullable<
+  Awaited<ReturnType<typeof requestUploadUrl>>
+>;
+export type RequestUploadUrlMutationBody = BodyType<RequestUploadUrlBody>;
+export type RequestUploadUrlMutationError = ErrorType<ApiError>;
+
+/**
+ * @summary Request a presigned PUT URL for a direct browser-to-GCS upload.
+Body is JSON metadata only — the actual file is uploaded directly
+to the returned uploadURL.
+
+ */
+export const useRequestUploadUrl = <
+  TError = ErrorType<ApiError>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof requestUploadUrl>>,
+    TError,
+    { data: BodyType<RequestUploadUrlBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof requestUploadUrl>>,
+  TError,
+  { data: BodyType<RequestUploadUrlBody> },
+  TContext
+> => {
+  return useMutation(getRequestUploadUrlMutationOptions(options));
 };
 
 /**

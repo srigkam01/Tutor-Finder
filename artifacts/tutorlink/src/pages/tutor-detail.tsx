@@ -39,6 +39,7 @@ import type { TrustTier } from "@workspace/api-client-react";
 import { StarRating, InteractiveStarRating } from "@/components/star-rating";
 import { TrustBadge } from "@/components/trust-badge";
 import { useAuth } from "@/hooks/use-auth";
+import { OwnerVerificationPanel } from "@/components/owner-verification-panel";
 
 const formatCurrency = (value: number) =>
   new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(value);
@@ -225,6 +226,13 @@ export default function TutorDetail() {
 
   return (
     <div className="bg-muted/10 min-h-screen pb-20">
+      {/* Owner verification banner — only renders for the signed-in owner */}
+      {isOwner && (
+        <div className="container mx-auto px-4 max-w-6xl pt-6">
+          <OwnerVerificationPanel tutorId={tutor.id} />
+        </div>
+      )}
+
       {/* Header Block */}
       <div className="bg-background border-b pt-8 pb-12">
         <div className="container mx-auto px-4 max-w-6xl">

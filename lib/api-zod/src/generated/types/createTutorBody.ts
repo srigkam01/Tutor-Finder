@@ -10,6 +10,15 @@ import type { LessonType } from "./lessonType";
 import type { SubjectEntry } from "./subjectEntry";
 
 export interface CreateTutorBody {
+  /**
+   * Single-use, admin-issued onboarding token. Required. The owner of
+the new tutor profile is taken from the signed-in session, NOT from
+the body — this prevents one user from creating profiles "for"
+another.
+
+   * @minLength 16
+   */
+  inviteToken: string;
   /** @minLength 2 */
   name: string;
   email: string;

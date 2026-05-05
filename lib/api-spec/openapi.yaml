@@ -22,6 +22,12 @@ tags:
     description: Tutor contact / interest events (gates eligibility to review)
   - name: admin
     description: Admin moderation surface
+  - name: invites
+    description: Phase-2 invite-only tutor onboarding (admin issues, tutor redeems)
+  - name: verifications
+    description: Tutor degree-cert / DigiLocker verification submissions and moderation
+  - name: storage
+    description: Object storage upload and serving endpoints
 paths:
   /healthz:
     get:
@@ -104,6 +110,31 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Ok" }
 
+  /me/tutor:
+    get:
+      operationId: getMyTutor
+      tags: [tutors]
+      summary: |
+        Return the signed-in user's own tutor profile (incl. unverified) +
+        all of their submitted verification documents. 404 if the signed-in
+        user does not own a tutor profile.
+      responses:
+        "200":
+          description: Owner's tutor profile (any verificationStatus)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MyTutor" }
+        "401":
+          description: Not signed in
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ApiError" }
+        "404":
+          description: User does not own a tutor profile
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ApiError" }
+
   /tutors:
     get:
       operationId: listTutors
@@ -145,7 +176,10 @@ paths:
     post:
       operationId: createTutor
       tags: [tutors]
-      summary: Register a tutor
+      summary: |
+        Register a tutor. Phase-2: requires sign-in AND a valid, unredeemed
+        invite token (single-use). Owner is bound to the signed-in user from
+        the session — owner_user_id can NOT be supplied in the body.
       requestBody:
         required: true
         content:
@@ -153,10 +187,25 @@ paths:
             schema: { $ref: "#/components/schemas/CreateTutorBody" }
       responses:
         "201":
-          description: Tutor created
+          description: Tutor created (verificationStatus="pending")
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Tutor" }
+        "401":
+          description: Not signed in
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ApiError" }
+        "403":
+          description: Invite token missing, invalid, expired, revoked, or already redeemed
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ApiError" }
+        "409":
+          description: Signed-in user already owns a tutor profile
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ApiError" }
 
   /tutors/{tutorId}:
     get:
@@ -291,6 +340,329 @@ paths:
               schema: { $ref: "#/components/schemas/ApiError" }
         "403":
           description: Not the owner of this tutor profile
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ApiError" }
+
+  /admin/invites:
+    get:
+      operationId: listInvites
+      tags: [invites, admin]
+      summary: List all invites (admin only)
+      responses:
+        "200":
+          description: Invites
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Invite" }
+        "403":
+          description: Not an admin
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ApiError" }
+    post:
+      operationId: createInvite
+      tags: [invites, admin]
+      summary: Create a new tutor invite token (admin only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateInviteBody" }
+      responses:
+        "201":
+          description: Invite created — the `token` field is shown ONCE in this response
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/InviteWithToken" }
+        "403":
+          description: Not an admin
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ApiError" }
+
+  /admin/invites/{inviteId}/revoke:
+    post:
+      operationId: revokeInvite
+      tags: [invites, admin]
+      summary: Revoke an unredeemed invite (admin only)
+      parameters:
+        - in: path
+          name: inviteId
+          required: true
+          schema: { type: integer }
+      responses:
+        "200":
+          description: Invite revoked
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Ok" }
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ApiError" }
+        "409":
+          description: Invite already redeemed or already revoked
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ApiError" }
+        "403":
+          description: Not an admin
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ApiError" }
+
+  /invites/{token}:
+    get:
+      operationId: lookupInvite
+      tags: [invites]
+      summary: |
+        Public lookup of an invite by its token. Returns minimal info (validity,
+        expiry, intended-recipient hint) so the /register page can confirm the
+        token before asking the user to sign in. Never returns the token itself.
+      parameters:
+        - in: path
+          name: token
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Invite is usable
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/InvitePublicLookup" }
+        "404":
+          description: No such invite
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ApiError" }
+        "410":
+          description: Invite expired, revoked, or already redeemed
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ApiError" }
+
+  /tutors/{tutorId}/verifications:
+    post:
+      operationId: submitTutorVerification
+      tags: [verifications]
+      summary: |
+        Tutor (the owner) submits a verification document — degree certificate
+        upload (provider="upload" + objectPath) or DigiLocker stub. Queued for
+        admin moderation; status starts as "pending".
+      parameters:
+        - in: path
+          name: tutorId
+          required: true
+          schema: { type: integer }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SubmitVerificationBody" }
+      responses:
+        "201":
+          description: Verification submitted
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TutorVerification" }
+        "401":
+          description: Not signed in
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ApiError" }
+        "403":
+          description: Not the owner of this tutor profile
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ApiError" }
+
+  /admin/tutor-verifications:
+    get:
+      operationId: listTutorVerificationsForModeration
+      tags: [verifications, admin]
+      summary: Tutor verification submissions queued for admin review (admin only)
+      parameters:
+        - in: query
+          name: status
+          schema:
+            type: string
+            enum: [pending, approved, rejected, all]
+            default: pending
+      responses:
+        "200":
+          description: Verifications
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/TutorVerificationForModeration" }
+        "403":
+          description: Not an admin
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ApiError" }
+
+  /admin/tutor-verifications/{verificationId}/decide:
+    post:
+      operationId: decideTutorVerification
+      tags: [verifications, admin]
+      summary: |
+        Admin decision on a tutor verification submission. Approving the FIRST
+        verification on a pending tutor profile flips the tutor profile itself
+        to verificationStatus="verified". Rejecting does NOT auto-flip the
+        profile — admin can later use /admin/tutors/{id}/decide for that.
+      parameters:
+        - in: path
+          name: verificationId
+          required: true
+          schema: { type: integer }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/DecideVerificationBody" }
+      responses:
+        "200":
+          description: Decision recorded
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Ok" }
+        "403":
+          description: Not an admin
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ApiError" }
+        "404":
+          description: Verification not found
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ApiError" }
+
+  /admin/tutors/{tutorId}/decide:
+    post:
+      operationId: decideTutorVerificationStatus
+      tags: [verifications, admin]
+      summary: |
+        Admin sets the tutor's overall verificationStatus directly (verified |
+        rejected | suspended). Use to reverse an earlier decision or to bulk-
+        approve once docs look good.
+      parameters:
+        - in: path
+          name: tutorId
+          required: true
+          schema: { type: integer }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/DecideTutorBody" }
+      responses:
+        "200":
+          description: Status updated
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Ok" }
+        "403":
+          description: Not an admin
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ApiError" }
+        "404":
+          description: Tutor not found
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ApiError" }
+
+  /auth/digilocker/start:
+    post:
+      operationId: startDigilocker
+      tags: [auth]
+      summary: |
+        Begin DigiLocker / Aadhaar e-KYC verification for the signed-in user.
+        STUB — returns 503 unless DIGILOCKER_CLIENT_ID + DIGILOCKER_CLIENT_SECRET
+        are configured. See routes/auth.ts for production wire-up.
+      responses:
+        "200":
+          description: Redirect URL to DigiLocker consent screen
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DigilockerStartResponse" }
+        "401":
+          description: Not signed in
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ApiError" }
+        "503":
+          description: DigiLocker not configured in this environment
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ApiError" }
+
+  /auth/digilocker/callback:
+    post:
+      operationId: completeDigilocker
+      tags: [auth]
+      summary: |
+        Complete DigiLocker callback. STUB — see routes/auth.ts. In production
+        this would exchange the auth code, fetch the user's e-Aadhaar, mark
+        users.idVerifiedAt, and create a tutor_verifications row of kind=identity.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/DigilockerCallbackBody" }
+      responses:
+        "200":
+          description: Identity verified
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Ok" }
+        "401":
+          description: Not signed in
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ApiError" }
+        "503":
+          description: DigiLocker not configured in this environment
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ApiError" }
+
+  /storage/uploads/request-url:
+    post:
+      operationId: requestUploadUrl
+      tags: [storage]
+      summary: |
+        Request a presigned PUT URL for a direct browser-to-GCS upload.
+        Body is JSON metadata only — the actual file is uploaded directly
+        to the returned uploadURL.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RequestUploadUrlBody" }
+      responses:
+        "200":
+          description: Presigned URL ready
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RequestUploadUrlResponse" }
+        "400":
+          description: Missing or invalid required fields
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ApiError" }
+        "401":
+          description: Not signed in
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ApiError" }
+        "500":
+          description: Failed to generate upload URL
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ApiError" }
@@ -609,6 +981,11 @@ components:
           items: { $ref: "#/components/schemas/AvailabilityEntry" }
         averageRating: { type: number }
         reviewCount: { type: integer }
+        verificationStatus: { $ref: "#/components/schemas/TutorVerificationStatus" }
+        verifiedAt:
+          oneOf:
+            - { type: string, format: date-time }
+            - { type: "null" }
         createdAt: { type: string, format: date-time }
       required:
         - id
@@ -628,11 +1005,20 @@ components:
         - availability
         - averageRating
         - reviewCount
+        - verificationStatus
         - createdAt
 
     CreateTutorBody:
       type: object
       properties:
+        inviteToken:
+          type: string
+          minLength: 16
+          description: |
+            Single-use, admin-issued onboarding token. Required. The owner of
+            the new tutor profile is taken from the signed-in session, NOT from
+            the body — this prevents one user from creating profiles "for"
+            another.
         name: { type: string, minLength: 2 }
         email: { type: string, format: email }
         phone: { type: string, minLength: 5 }
@@ -657,6 +1043,7 @@ components:
           minItems: 1
           items: { $ref: "#/components/schemas/AvailabilityEntry" }
       required:
+        - inviteToken
         - name
         - email
         - phone
@@ -670,6 +1057,276 @@ components:
         - lessonTypes
         - subjects
         - availability
+
+    TutorVerificationStatus:
+      type: string
+      enum: [pending, verified, rejected, suspended]
+
+    VerificationKind:
+      type: string
+      enum: [degree, identity]
+
+    VerificationProvider:
+      type: string
+      enum: [upload, digilocker, manual]
+
+    VerificationDecisionStatus:
+      type: string
+      enum: [pending, approved, rejected]
+
+    TutorVerification:
+      type: object
+      properties:
+        id: { type: integer }
+        tutorId: { type: integer }
+        kind: { $ref: "#/components/schemas/VerificationKind" }
+        provider: { $ref: "#/components/schemas/VerificationProvider" }
+        objectPath:
+          oneOf:
+            - { type: string }
+            - { type: "null" }
+        fileName:
+          oneOf:
+            - { type: string }
+            - { type: "null" }
+        note:
+          oneOf:
+            - { type: string }
+            - { type: "null" }
+        status: { $ref: "#/components/schemas/VerificationDecisionStatus" }
+        decisionNote:
+          oneOf:
+            - { type: string }
+            - { type: "null" }
+        reviewedAt:
+          oneOf:
+            - { type: string, format: date-time }
+            - { type: "null" }
+        createdAt: { type: string, format: date-time }
+      required:
+        - id
+        - tutorId
+        - kind
+        - provider
+        - objectPath
+        - fileName
+        - note
+        - status
+        - decisionNote
+        - reviewedAt
+        - createdAt
+
+    TutorVerificationForModeration:
+      allOf:
+        - $ref: "#/components/schemas/TutorVerification"
+        - type: object
+          properties:
+            tutorName: { type: string }
+            tutorCity: { type: string }
+            tutorVerificationStatus:
+              { $ref: "#/components/schemas/TutorVerificationStatus" }
+          required:
+            - tutorName
+            - tutorCity
+            - tutorVerificationStatus
+
+    SubmitVerificationBody:
+      type: object
+      properties:
+        kind: { $ref: "#/components/schemas/VerificationKind" }
+        provider:
+          $ref: "#/components/schemas/VerificationProvider"
+        objectPath:
+          type: string
+          description: |
+            Object-storage path returned by POST /storage/uploads/request-url
+            (e.g. "/objects/uploads/<uuid>"). Required when provider="upload".
+        fileName:
+          type: string
+          description: Original filename (for admin display).
+        note:
+          type: string
+          maxLength: 1000
+      required:
+        - kind
+        - provider
+
+    DecideVerificationBody:
+      type: object
+      properties:
+        decision:
+          type: string
+          enum: [approved, rejected]
+        decisionNote:
+          type: string
+          maxLength: 1000
+      required:
+        - decision
+
+    DecideTutorBody:
+      type: object
+      properties:
+        status:
+          type: string
+          enum: [verified, rejected, suspended]
+        rejectionReason:
+          type: string
+          maxLength: 1000
+      required:
+        - status
+
+    Invite:
+      type: object
+      description: Admin view of an invite (token NEVER included after creation).
+      properties:
+        id: { type: integer }
+        createdBy: { type: integer }
+        notes:
+          oneOf:
+            - { type: string }
+            - { type: "null" }
+        intendedFor:
+          oneOf:
+            - { type: string }
+            - { type: "null" }
+        expiresAt: { type: string, format: date-time }
+        redeemedBy:
+          oneOf:
+            - { type: integer }
+            - { type: "null" }
+        redeemedAt:
+          oneOf:
+            - { type: string, format: date-time }
+            - { type: "null" }
+        redeemedTutorId:
+          oneOf:
+            - { type: integer }
+            - { type: "null" }
+        revokedAt:
+          oneOf:
+            - { type: string, format: date-time }
+            - { type: "null" }
+        createdAt: { type: string, format: date-time }
+        status:
+          type: string
+          enum: [active, redeemed, revoked, expired]
+          description: Computed status for the admin UI.
+      required:
+        - id
+        - createdBy
+        - notes
+        - intendedFor
+        - expiresAt
+        - redeemedBy
+        - redeemedAt
+        - redeemedTutorId
+        - revokedAt
+        - createdAt
+        - status
+
+    InviteWithToken:
+      allOf:
+        - $ref: "#/components/schemas/Invite"
+        - type: object
+          properties:
+            token:
+              type: string
+              description: |
+                The actual invite token. Returned ONCE on POST /admin/invites
+                so the admin can copy it. Never returned again.
+            inviteUrl:
+              type: string
+              description: Convenience full URL the admin can share.
+          required:
+            - token
+            - inviteUrl
+
+    CreateInviteBody:
+      type: object
+      properties:
+        notes:
+          type: string
+          maxLength: 500
+        intendedFor:
+          type: string
+          maxLength: 200
+          description: Phone or email of the intended recipient (display-only).
+        ttlDays:
+          type: integer
+          minimum: 1
+          maximum: 365
+          default: 14
+      required: []
+
+    InvitePublicLookup:
+      type: object
+      description: |
+        Minimal public info to show on the /register landing — confirms a token
+        is real and usable without leaking admin metadata.
+      properties:
+        valid: { type: boolean }
+        expiresAt: { type: string, format: date-time }
+        intendedFor:
+          oneOf:
+            - { type: string }
+            - { type: "null" }
+      required:
+        - valid
+        - expiresAt
+        - intendedFor
+
+    MyTutor:
+      type: object
+      properties:
+        tutor: { $ref: "#/components/schemas/Tutor" }
+        verifications:
+          type: array
+          items: { $ref: "#/components/schemas/TutorVerification" }
+      required:
+        - tutor
+        - verifications
+
+    DigilockerStartResponse:
+      type: object
+      properties:
+        redirectUrl: { type: string, format: uri }
+        state: { type: string }
+      required:
+        - redirectUrl
+        - state
+
+    DigilockerCallbackBody:
+      type: object
+      properties:
+        code: { type: string }
+        state: { type: string }
+      required:
+        - code
+        - state
+
+    RequestUploadUrlBody:
+      type: object
+      properties:
+        name: { type: string, minLength: 1 }
+        size: { type: integer, minimum: 0 }
+        contentType: { type: string, minLength: 1 }
+      required:
+        - name
+        - size
+        - contentType
+
+    RequestUploadUrlResponse:
+      type: object
+      properties:
+        uploadURL: { type: string, format: uri }
+        objectPath:
+          type: string
+          description: |
+            Path you store in your DB. To serve later, call
+            GET /api/storage{objectPath} (e.g. /api/storage/objects/<id>).
+      required:
+        - uploadURL
+        - objectPath
 
     ContactStatus:
       type: object

@@ -366,7 +366,7 @@ const TUTORS: SeedTutor[] = [
 
 async function main() {
   console.log("Clearing existing seed data...");
-  await db.execute(sql`TRUNCATE TABLE reviews, tutor_availability, tutor_subjects, tutors RESTART IDENTITY CASCADE`);
+  await db.execute(sql`TRUNCATE TABLE tutor_verifications, tutor_invites, reviews, tutor_availability, tutor_subjects, tutors RESTART IDENTITY CASCADE`);
 
   for (const t of TUTORS) {
     const [tutor] = await db
@@ -384,6 +384,11 @@ async function main() {
         experienceYears: t.experienceYears,
         qualifications: t.qualifications,
         lessonTypes: t.lessonTypes,
+        // Phase-2: tutors default to 'pending' in the schema. Seed fixtures
+        // are pre-vetted demo data, so mark them verified so the public
+        // listing stays populated after a reseed.
+        verificationStatus: "verified",
+        verifiedAt: new Date(),
       })
       .returning();
     if (!tutor) continue;
